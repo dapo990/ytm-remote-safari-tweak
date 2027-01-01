@@ -7,6 +7,22 @@ static NSString *const kPrefsSuite = @"com.youtubemusicremote.safari";
 static BOOL kEnabled = YES;
 static BOOL kAutoplayEnabled = YES;
 static BOOL kBackgroundAudioEnabled = YES;
+static UIBackgroundTaskIdentifier kBgTaskId = UIBackgroundTaskInvalid;
+
+static NSString *const kVisibilitySpoofJS =
+@"(function(){"
+"  try {"
+"    Object.defineProperty(document, 'hidden', { get: function(){ return false; }, configurable: true });"
+"    Object.defineProperty(document, 'webkitHidden', { get: function(){ return false; }, configurable: true });"
+"    Object.defineProperty(document, 'visibilityState', { get: function(){ return 'visible'; }, configurable: true });"
+"    Object.defineProperty(document, 'webkitVisibilityState', { get: function(){ return 'visible'; }, configurable: true });"
+"    var block = function(e){ e.stopImmediatePropagation(); };"
+"    ['visibilitychange','webkitvisibilitychange','pagehide','freeze'].forEach(function(ev){"
+"      window.addEventListener(ev, block, true);"
+"      document.addEventListener(ev, block, true);"
+"    });"
+"  } catch(e) {}"
+"})();";
 
 static void reloadPrefs(void) {
     NSUserDefaults *defaults = [[NSUserDefaults alloc] initWithSuiteName:kPrefsSuite];
@@ -24,7 +40,58 @@ static void activatePlaybackAudioSession(void) {
     [session setActive:YES error:&err];
 }
 
+static void beginBgTaskIfNeeded(void) {
+    if (!kEnabled || !kBackgroundAudioEnabled) return;
+    UIApplication *app = [UIApplication sharedApplication];
+    if (!app) return;
+    if (kBgTaskId != UIBackgroundTaskInvalid) {
+        [app endBackgroundTask:kBgTaskId];
+        kBgTaskId = UIBackgroundTaskInvalid;
+    }
+    kBgTaskId = [app beginBackgroundTaskWithName:@"YTMRemoteAudio" expirationHandler:^{
+        if (kBgTaskId != UIBackgroundTaskInvalid) {
+            [app endBackgroundTask:kBgTaskId];
+            kBgTaskId = UIBackgroundTaskInvalid;
+        }
+    }];
+}
+
+static void attachVisibilitySpoofScript(WKUserContentController *controller) {
+    if (!controller || !kEnabled || !kBackgroundAudioEnabled) return;
+    for (WKUserScript *s in controller.userScripts) {
+        if ([s.source containsString:@"webkitVisibilityState"]) return;
+    }
+    WKUserScript *script = [[WKUserScript alloc] initWithSource:kVisibilitySpoofJS
+                                                  injectionTime:WKUserScriptInjectionTimeAtDocumentStart
+                                               forMainFrameOnly:NO];
+    [controller addUserScript:script];
+}
+
+%hook WKUserContentController
+
+- (instancetype)init {
+    self = %orig;
+    if (self) {
+        attachVisibilitySpoofScript(self);
+    }
+    return self;
+}
+
+%end
+
 %hook WKWebViewConfiguration
+
+- (instancetype)init {
+    self = %orig;
+    if (self) {
+        if (kEnabled && kAutoplayEnabled) {
+            self.mediaTypesRequiringUserActionForPlayback = WKAudiovisualMediaTypeNone;
+            self.allowsInlineMediaPlayback = YES;
+        }
+        attachVisibilitySpoofScript(self.userContentController);
+    }
+    return self;
+}
 
 - (WKAudiovisualMediaTypes)mediaTypesRequiringUserActionForPlayback {
     if (kEnabled && kAutoplayEnabled) {
@@ -54,6 +121,54 @@ static void activatePlaybackAudioSession(void) {
         return;
     }
     %orig(allows);
+}
+
+%end
+
+%hook WKWebView
+
+- (void)pauseAllMediaPlaybackWithCompletionHandler:(void (^)(void))completionHandler {
+    if (kEnabled && kBackgroundAudioEnabled) {
+        activatePlaybackAudioSession();
+        if (completionHandler) completionHandler();
+        return;
+    }
+    %orig;
+}
+
+- (void)setAllMediaPlaybackSuspended:(BOOL)suspended completionHandler:(void (^)(void))completionHandler {
+    if (suspended && kEnabled && kBackgroundAudioEnabled) {
+        activatePlaybackAudioSession();
+        if (completionHandler) completionHandler();
+        return;
+    }
+    %orig;
+}
+
+- (void)_setAllMediaPlaybackSuspended:(BOOL)suspended completionHandler:(void (^)(void))completionHandler {
+    if (suspended && kEnabled && kBackgroundAudioEnabled) {
+        activatePlaybackAudioSession();
+        if (completionHandler) completionHandler();
+        return;
+    }
+    %orig;
+}
+
+- (void)_applicationDidEnterBackground {
+    if (kEnabled && kBackgroundAudioEnabled) {
+        activatePlaybackAudioSession();
+        beginBgTaskIfNeeded();
+        return;
+    }
+    %orig;
+}
+
+- (void)_didEnterBackground {
+    if (kEnabled && kBackgroundAudioEnabled) {
+        activatePlaybackAudioSession();
+        return;
+    }
+    %orig;
 }
 
 %end
@@ -94,18 +209,6 @@ static void activatePlaybackAudioSession(void) {
 
 %end
 
-%hook WKWebView
-
-- (void)_applicationDidEnterBackground {
-    if (kEnabled && kBackgroundAudioEnabled) {
-        activatePlaybackAudioSession();
-        return;
-    }
-    %orig;
-}
-
-%end
-
 static void prefsChangedCallback(CFNotificationCenterRef center,
                                  void *observer,
                                  CFStringRef name,
@@ -125,6 +228,13 @@ static void prefsChangedCallback(CFNotificationCenterRef center,
         CFNotificationSuspensionBehaviorDeliverImmediately
     );
     [[NSNotificationCenter defaultCenter] addObserverForName:UIApplicationDidEnterBackgroundNotification
+                                                      object:nil
+                                                       queue:[NSOperationQueue mainQueue]
+                                                  usingBlock:^(NSNotification *note) {
+        activatePlaybackAudioSession();
+        beginBgTaskIfNeeded();
+    }];
+    [[NSNotificationCenter defaultCenter] addObserverForName:UIApplicationWillResignActiveNotification
                                                       object:nil
                                                        queue:[NSOperationQueue mainQueue]
                                                   usingBlock:^(NSNotification *note) {

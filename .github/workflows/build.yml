@@ -45,7 +45,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           DEB_FILE=$(ls packages/*.deb | head -n 1)
-          gh release delete v1.0.0 --yes 2>/dev/null || true
-          gh release create v1.0.0 "$DEB_FILE" \
-            --title "YTMRemoteSafari v1.0.0 (iOS 15+ Rootless)" \
-            --notes "Tweak Safari Autoplay + Background Audio + Settings Server Controller cho YouTube Music Remote (Dopamine Rootless arm64)."
+          gh release delete v1.1.0 --yes 2>/dev/null || true
+          gh release create v1.1.0 "$DEB_FILE" \
+            --title "YTMRemoteSafari v1.1.0 (iOS 15+ Rootless)" \
+            --notes "Nâng cấp phát nền Safari iOS 15 (chặn visibilitychange/pagehide trong YouTube IFrame + chặn pauseAllMediaPlayback/setAllMediaPlaybackSuspended + bundled PreferenceLoader entry.plist)."
