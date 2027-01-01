@@ -14,5 +14,6 @@ YTMRemoteSafari_FRAMEWORKS = UIKit WebKit AVFoundation Foundation
 include $(THEOS_MAKE_PATH)/tweak.mk
 
 SUBPROJECTS += ytmremote-ctl
+SUBPROJECTS += ytm-volume
 SUBPROJECTS += ytmremotesafariprefs
 include $(THEOS_MAKE_PATH)/aggregate.mk
