@@ -45,7 +45,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           DEB_FILE=$(ls packages/*.deb | head -n 1)
-          gh release delete v1.2.0 --yes 2>/dev/null || true
-          gh release create v1.2.0 "$DEB_FILE" \
-            --title "YTMRemoteSafari v1.2.0 (iOS 15+ Rootless)" \
-            --notes "Bổ sung tiện ích CLI /var/jb/usr/bin/ytm-volume (AVSystemController) hỗ trợ đọc và đặt âm lượng Media hệ thống iOS 0-100% để đồng bộ 2 chiều với YouTube Music Remote."
+          gh release delete v1.2.1 --yes 2>/dev/null || true
+          gh release create v1.2.1 "$DEB_FILE" \
+            --title "YTMRemoteSafari v1.2.1 (iOS 15+ Rootless)" \
+            --notes "Bổ sung chế độ ytm-volume daemon (pipe stdin/stdout ~1ms không cần spawn tiến trình mỗi lần kéo thanh âm lượng) giúp đồng bộ âm lượng hệ thống 2 chiều mượt tức thì."

@@ -75,6 +75,48 @@ int main(int argc, char *argv[]) {
         id ctrl = get_controller();
         const char *cmd = (argc >= 2) ? argv[1] : "get";
 
+        if (strcmp(cmd, "daemon") == 0) {
+            setvbuf(stdout, NULL, _IOLBF, 0);
+            char line[128];
+            while (fgets(line, sizeof(line), stdin) != NULL) {
+                @autoreleasepool {
+                    char *p = line;
+                    while (*p == ' ' || *p == '\t') p++;
+                    if (strncmp(p, "get", 3) == 0) {
+                        int pct = 0;
+                        if (read_media_volume(ctrl, &pct)) {
+                            printf("%d\n", pct);
+                        } else {
+                            printf("ERR\n");
+                        }
+                        fflush(stdout);
+                    } else if (strncmp(p, "set", 3) == 0) {
+                        char *arg = p + 3;
+                        while (*arg == ' ' || *arg == '\t') arg++;
+                        char *endptr = NULL;
+                        double raw = strtod(arg, &endptr);
+                        if (endptr == arg) {
+                            printf("ERR\n");
+                        } else {
+                            int target = clamp_percent((int)llround(raw));
+                            if (write_media_volume(ctrl, target)) {
+                                printf("%d\n", target);
+                            } else {
+                                printf("ERR\n");
+                            }
+                        }
+                        fflush(stdout);
+                    } else if (strncmp(p, "quit", 4) == 0 || strncmp(p, "exit", 4) == 0) {
+                        break;
+                    } else {
+                        printf("ERR\n");
+                        fflush(stdout);
+                    }
+                }
+            }
+            return 0;
+        }
+
         if (strcmp(cmd, "get") == 0) {
             int pct = 0;
             if (!read_media_volume(ctrl, &pct)) {
