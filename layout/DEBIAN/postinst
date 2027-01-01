@@ -1,0 +1,10 @@
+#!/bin/sh
+if [ -f /var/jb/usr/bin/ytmremote-ctl ]; then
+  chown root:wheel /var/jb/usr/bin/ytmremote-ctl
+  chmod 4755 /var/jb/usr/bin/ytmremote-ctl
+fi
+if [ -f /var/jb/Library/LaunchDaemons/com.youtubemusicremote.server.plist ]; then
+  chown root:wheel /var/jb/Library/LaunchDaemons/com.youtubemusicremote.server.plist
+  chmod 644 /var/jb/Library/LaunchDaemons/com.youtubemusicremote.server.plist
+fi
+exit 0

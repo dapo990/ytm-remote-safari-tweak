@@ -1,0 +1,58 @@
+name: Build YTMRemoteSafari Rootless DEB
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Theos dependencies
+        run: |
+          brew install ldid xz dpkg
+
+      - name: Install Theos and iOS 15.5 patched SDK
+        run: |
+          git clone --recursive --depth 1 https://github.com/theos/theos.git "$HOME/theos"
+          mkdir -p "$HOME/theos/sdks"
+          curl -sSL https://github.com/theos/sdks/archive/refs/heads/master.tar.gz -o /tmp/sdks.tar.gz
+          tar -xzf /tmp/sdks.tar.gz -C /tmp
+          cp -R /tmp/sdks-master/iPhoneOS15.5.sdk "$HOME/theos/sdks/" || cp -R /tmp/sdks-master/iPhoneOS*.sdk "$HOME/theos/sdks/"
+          ls -la "$HOME/theos/sdks/"
+
+      - name: Fix permissions and LF on DEBIAN scripts
+        run: |
+          sed -i '' 's/\r$//' layout/DEBIAN/postinst layout/DEBIAN/prerm
+          chmod 0755 layout/DEBIAN/postinst layout/DEBIAN/prerm
+
+      - name: Build Rootless DEB
+        env:
+          THEOS: /Users/runner/theos
+        run: |
+          export THEOS="$HOME/theos"
+          make package FINALPACKAGE=1 THEOS_PACKAGE_SCHEME=rootless
+          ls -la packages/
+
+      - name: Upload DEB artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: YTMRemoteSafari-rootless-deb
+          path: packages/*.deb
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          DEB_FILE=$(ls packages/*.deb | head -n 1)
+          gh release delete v1.0.0 --yes 2>/dev/null || true
+          gh release create v1.0.0 "$DEB_FILE" \
+            --title "YTMRemoteSafari v1.0.0 (iOS 15+ Rootless)" \
+            --notes "Tweak Safari Autoplay + Background Audio + Settings Server Controller cho YouTube Music Remote (Dopamine Rootless arm64)."

@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.youtubemusicremote.server</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/var/jb/usr/bin/python3</string>
+    <string>/var/mobile/YouTube-Music-Remote/server.py</string>
+  </array>
+  <key>WorkingDirectory</key>
+  <string>/var/mobile/YouTube-Music-Remote</string>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key>
+    <string>/var/jb/usr/bin:/var/jb/bin:/usr/bin:/bin</string>
+    <key>PYTHONUNBUFFERED</key>
+    <string>1</string>
+  </dict>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <true/>
+  <key>StandardOutPath</key>
+  <string>/var/mobile/YouTube-Music-Remote/server.log</string>
+  <key>StandardErrorPath</key>
+  <string>/var/mobile/YouTube-Music-Remote/server.err.log</string>
+</dict>
+</plist>

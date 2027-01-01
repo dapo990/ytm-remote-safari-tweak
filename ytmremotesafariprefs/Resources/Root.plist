@@ -1,0 +1,123 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>items</key>
+	<array>
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>label</key>
+			<string>Safari Player Tweak</string>
+			<key>footerText</key>
+			<string>Tự mở khóa Autoplay (không cần bấm Play lần đầu) và giữ âm thanh phát nền khi khóa màn hình trong Safari.</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.youtubemusicremote.safari</string>
+			<key>key</key>
+			<string>enabled</string>
+			<key>label</key>
+			<string>Bật Tweak Safari</string>
+			<key>PostNotification</key>
+			<string>com.youtubemusicremote.safari/ReloadPrefs</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.youtubemusicremote.safari</string>
+			<key>key</key>
+			<string>autoplayEnabled</string>
+			<key>label</key>
+			<string>Tự phát nhạc (Autoplay)</string>
+			<key>PostNotification</key>
+			<string>com.youtubemusicremote.safari/ReloadPrefs</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.youtubemusicremote.safari</string>
+			<key>key</key>
+			<string>backgroundAudioEnabled</string>
+			<key>label</key>
+			<string>Phát nhạc nền khi tắt màn hình</string>
+			<key>PostNotification</key>
+			<string>com.youtubemusicremote.safari/ReloadPrefs</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>label</key>
+			<string>Điều khiển Server trên iPhone</string>
+			<key>footerText</key>
+			<string>Bật/tắt dịch vụ Python 3 (/var/mobile/YouTube-Music-Remote/server.py) ngay trong Cài đặt.</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSEditTextCell</string>
+			<key>default</key>
+			<string>3006</string>
+			<key>defaults</key>
+			<string>com.youtubemusicremote.safari</string>
+			<key>key</key>
+			<string>port</string>
+			<key>label</key>
+			<string>Cổng Server</string>
+			<key>isNumeric</key>
+			<true/>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSButtonCell</string>
+			<key>label</key>
+			<string>Bật Server</string>
+			<key>action</key>
+			<string>startServer</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSButtonCell</string>
+			<key>label</key>
+			<string>Tắt Server</string>
+			<key>action</key>
+			<string>stopServer</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSButtonCell</string>
+			<key>label</key>
+			<string>Kiểm tra trạng thái Server</string>
+			<key>action</key>
+			<string>checkServerStatus</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSButtonCell</string>
+			<key>label</key>
+			<string>Mở trang Player trong Safari</string>
+			<key>action</key>
+			<string>openPlayerInSafari</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSButtonCell</string>
+			<key>label</key>
+			<string>Khởi động lại Safari</string>
+			<key>action</key>
+			<string>restartSafari</string>
+		</dict>
+	</array>
+	<key>title</key>
+	<string>YouTube Music Remote</string>
+</dict>
+</plist>

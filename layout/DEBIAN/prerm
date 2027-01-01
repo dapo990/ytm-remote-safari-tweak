@@ -1,0 +1,7 @@
+#!/bin/sh
+if [ -x /var/jb/bin/launchctl ]; then
+  /var/jb/bin/launchctl bootout system /var/jb/Library/LaunchDaemons/com.youtubemusicremote.server.plist 2>/dev/null || true
+elif [ -x /bin/launchctl ]; then
+  /bin/launchctl bootout system /var/jb/Library/LaunchDaemons/com.youtubemusicremote.server.plist 2>/dev/null || true
+fi
+exit 0
