@@ -45,7 +45,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           DEB_FILE=$(ls packages/*.deb | head -n 1)
-          gh release delete v1.2.1 --yes 2>/dev/null || true
-          gh release create v1.2.1 "$DEB_FILE" \
-            --title "YTMRemoteSafari v1.2.1 (iOS 15+ Rootless)" \
-            --notes "Bổ sung chế độ ytm-volume daemon (pipe stdin/stdout ~1ms không cần spawn tiến trình mỗi lần kéo thanh âm lượng) giúp đồng bộ âm lượng hệ thống 2 chiều mượt tức thì."
+          gh release delete v1.2.2 --yes 2>/dev/null || true
+          gh release create v1.2.2 "$DEB_FILE" \
+            --title "YTMRemoteSafari v1.2.2 (iOS 15+ Rootless)" \
+            --notes "Thêm icon YouTube Music Remote cho Cài đặt iPhone & Sileo, hiển thị phiên bản tweak trực tiếp trong mục Cài đặt."

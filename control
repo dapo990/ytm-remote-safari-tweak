@@ -1,9 +1,10 @@
 Package: com.youtubemusicremote.safari
 Name: YTMRemoteSafari
-Version: 1.2.1
+Version: 1.2.2
 Architecture: iphoneos-arm64
 Description: Safari autoplay, background audio, system volume CLI (ytm-volume) & server controls for YouTube Music Remote (iOS 15+ Rootless)
 Maintainer: dapo990
 Author: dapo990
 Section: Tweaks
+Icon: https://raw.githubusercontent.com/dapo990/ytm-remote-safari-tweak/main/icon.png
 Depends: mobilesubstrate (>= 0.9.5000), preferenceloader

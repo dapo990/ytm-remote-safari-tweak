@@ -16,6 +16,11 @@ static NSString *const kPrefsSuite = @"com.youtubemusicremote.safari";
     return _specifiers;
 }
 
+- (id)tweakVersion:(id)specifier {
+    NSString *ver = [[NSBundle bundleForClass:[self class]] objectForInfoDictionaryKey:@"CFBundleShortVersionString"];
+    return ver.length ? [NSString stringWithFormat:@"v%@", ver] : @"v1.2.2";
+}
+
 - (NSString *)configuredPort {
     NSUserDefaults *defaults = [[NSUserDefaults alloc] initWithSuiteName:kPrefsSuite];
     NSString *port = [[defaults stringForKey:@"port"] stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
