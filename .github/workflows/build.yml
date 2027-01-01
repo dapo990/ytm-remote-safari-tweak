@@ -10,34 +10,49 @@ permissions:
 
 jobs:
   build:
-    runs-on: macos-latest
+    runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Install Theos dependencies
+      - name: Install Theos Linux toolchain & iOS SDK
+        env:
+          CI: "true"
         run: |
-          brew install ldid xz dpkg
-
-      - name: Install Theos and iOS 15.5 patched SDK
-        run: |
-          git clone --recursive --depth 1 https://github.com/theos/theos.git "$HOME/theos"
-          mkdir -p "$HOME/theos/sdks"
-          curl -sSL https://github.com/theos/sdks/archive/refs/heads/master.tar.gz -o /tmp/sdks.tar.gz
-          tar -xzf /tmp/sdks.tar.gz -C /tmp
-          cp -R /tmp/sdks-master/iPhoneOS15.5.sdk "$HOME/theos/sdks/" || cp -R /tmp/sdks-master/iPhoneOS*.sdk "$HOME/theos/sdks/"
-          ls -la "$HOME/theos/sdks/"
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq fakeroot git perl clang build-essential curl xz-utils dpkg-dev
+          export THEOS="$HOME/theos"
+          echo "THEOS=$THEOS" >> "$GITHUB_ENV"
+          git clone --recursive --depth 1 https://github.com/theos/theos.git "$THEOS"
+          mkdir -p "$THEOS/toolchain/linux/iphone" "$THEOS/sdks"
+          # Download latest Theos Linux iOS toolchain
+          TOOLCHAIN_URL=$(curl -sSL https://api.github.com/repos/theos/theos/releases/latest | grep -oE 'https://[^"]+iOS-toolchain-linux[^"]+\.tar\.(xz|gz|zst)' | head -n 1 || true)
+          if [ -z "$TOOLCHAIN_URL" ]; then
+            TOOLCHAIN_URL=$(curl -sSL https://api.github.com/repos/Loy6410/ios-toolchain-linux/releases/latest | grep -oE 'https://[^"]+iOS-toolchain-linux[^"]+\.tar\.xz' | head -n 1 || true)
+          fi
+          echo "Toolchain URL: $TOOLCHAIN_URL"
+          if [ -n "$TOOLCHAIN_URL" ]; then
+            curl -sSL "$TOOLCHAIN_URL" -o /tmp/toolchain.tar.xz
+            tar -xf /tmp/toolchain.tar.xz -C "$THEOS/toolchain/linux/iphone" --strip-components=1 || tar -xf /tmp/toolchain.tar.xz -C "$THEOS/toolchain/"
+          else
+            # Fallback to official install-theos script
+            bash -c "$(curl -fsSL https://raw.githubusercontent.com/theos/theos/master/bin/install-theos)"
+          fi
+          # Ensure patched SDK is present
+          if [ ! -d "$THEOS/sdks/iPhoneOS15.5.sdk" ] && [ -z "$(ls -A "$THEOS/sdks" 2>/dev/null)" ]; then
+            curl -sSL https://github.com/theos/sdks/archive/refs/heads/master.tar.gz -o /tmp/sdks.tar.gz
+            tar -xzf /tmp/sdks.tar.gz -C /tmp
+            cp -R /tmp/sdks-master/iPhoneOS*.sdk "$THEOS/sdks/"
+          fi
+          ls -la "$THEOS/sdks/" "$THEOS/toolchain/"
 
       - name: Fix permissions and LF on DEBIAN scripts
         run: |
-          sed -i '' 's/\r$//' layout/DEBIAN/postinst layout/DEBIAN/prerm
+          sed -i 's/\r$//' layout/DEBIAN/postinst layout/DEBIAN/prerm
           chmod 0755 layout/DEBIAN/postinst layout/DEBIAN/prerm
 
       - name: Build Rootless DEB
-        env:
-          THEOS: /Users/runner/theos
         run: |
-          export THEOS="$HOME/theos"
           make package FINALPACKAGE=1 THEOS_PACKAGE_SCHEME=rootless
           ls -la packages/
 
