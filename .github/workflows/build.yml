@@ -1,4 +1,4 @@
-name: Build YTMRemoteSafari Rootless DEB
+name: Build YTMRemoteSafari Rootless DEB & Sileo Repo
 
 on:
   push:
@@ -40,12 +40,127 @@ jobs:
           name: YTMRemoteSafari-rootless-deb
           path: packages/*.deb
 
+      - name: Build Sileo Rootless APT Repo (gh-pages)
+        run: |
+          VERSION=$(grep '^Version:' control | awk '{print $2}' | tr -d '\r')
+          DEB_FILE=$(ls packages/*.deb | head -n 1)
+          mkdir -p repo_out/debs
+          cp "$DEB_FILE" repo_out/debs/
+          cp icon.png repo_out/CydiaIcon.png
+          cp icon.png repo_out/icon.png
+
+          cd repo_out
+          dpkg-scanpackages -m ./debs > Packages
+          gzip -9c Packages > Packages.gz
+          bzip2 -9c Packages > Packages.bz2
+
+          cat > Release <<EOF
+          Origin: YouTube Music Remote Repo
+          Label: YTMRemote
+          Suite: stable
+          Version: 1.0
+          Codename: ios
+          Architectures: iphoneos-arm64
+          Components: main
+          Description: Official iOS 15+ Rootless Sileo Repo for YouTube Music Remote Safari Tweak
+          MD5Sum:
+          EOF
+          for f in Packages Packages.gz Packages.bz2; do
+            printf " %s %16d %s\n" "$(md5sum "$f" | awk '{print $1}')" "$(stat -c%s "$f")" "$f" >> Release
+          done
+          echo "SHA256:" >> Release
+          for f in Packages Packages.gz Packages.bz2; do
+            printf " %s %16d %s\n" "$(sha256sum "$f" | awk '{print $1}')" "$(stat -c%s "$f")" "$f" >> Release
+          done
+
+          cat > depiction.json <<EOF
+          {
+            "minVersion": "0.1",
+            "tintColor": "#FF2D55",
+            "class": "DepictionTabView",
+            "tabs": [
+              {
+                "class": "DepictionStackView",
+                "tabname": "Chi tiết",
+                "views": [
+                  {
+                    "class": "DepictionHeaderView",
+                    "title": "YouTube Music Remote (v${VERSION})"
+                  },
+                  {
+                    "class": "DepictionMarkdownView",
+                    "markdown": "Tweak Safari rootless cho iOS 15+ (Dopamine):\\n\\n- Tự phát nhạc (Autoplay) không cần bấm Play lần đầu.\\n- Phát nhạc nền khi tắt màn hình trong Safari.\\n- Tiện ích \`ytm-volume\` daemon đồng bộ âm lượng hệ thống 2 chiều (~8ms).\\n- Bảng điều khiển bật/tắt Server ngay trong Cài đặt iPhone."
+                  },
+                  {
+                    "class": "DepictionTableTextView",
+                    "title": "Phiên bản",
+                    "text": "${VERSION}"
+                  },
+                  {
+                    "class": "DepictionTableTextView",
+                    "title": "Kiến trúc",
+                    "text": "Rootless (iphoneos-arm64)"
+                  },
+                  {
+                    "class": "DepictionTableTextView",
+                    "title": "Tác giả",
+                    "text": "dapo990"
+                  }
+                ]
+              }
+            ]
+          }
+          EOF
+
+          cat > index.html <<EOF
+          <!doctype html>
+          <html lang="vi">
+          <head>
+            <meta charset="utf-8">
+            <meta name="viewport" content="width=device-width,initial-scale=1">
+            <title>YouTube Music Remote — Sileo Repo</title>
+            <style>
+              body{font-family:-apple-system,BlinkMacSystemFont,sans-serif;background:#111;color:#fff;display:flex;min-height:100vh;align-items:center;justify-content:center;margin:0;padding:24px;text-align:center}
+              .card{background:#1c1c1e;border-radius:20px;padding:28px;max-width:400px;width:100%;box-shadow:0 12px 32px rgba(0,0,0,.4)}
+              img{width:88px;height:88px;border-radius:20px;margin-bottom:14px}
+              h1{font-size:22px;margin:0 0 8px}
+              p{color:#aeaeb2;font-size:14px;line-height:1.5;margin:0 0 20px}
+              a.btn{display:block;background:#ff2d55;color:#fff;text-decoration:none;font-weight:600;padding:13px 18px;border-radius:12px;margin-bottom:10px}
+              code{display:block;background:#2c2c2e;padding:10px;border-radius:10px;font-size:12px;word-break:break-all;color:#f2f2f7}
+            </style>
+          </head>
+          <body>
+            <div class="card">
+              <img src="CydiaIcon.png" alt="Icon">
+              <h1>YouTube Music Remote</h1>
+              <p>Sileo Rootless Repo (iOS 15+ Dopamine) · Phiên bản mới nhất: <b>v${VERSION}</b></p>
+              <a class="btn" href="sileo://source/https://dapo990.github.io/ytm-remote-safari-tweak/">Thêm vào Sileo</a>
+              <code>https://dapo990.github.io/ytm-remote-safari-tweak/</code>
+            </div>
+          </body>
+          </html>
+          EOF
+          touch .nojekyll
+
+      - name: Deploy Sileo Repo to gh-pages
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cd repo_out
+          git init -b gh-pages
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Deploy Sileo Rootless APT Repo"
+          git push --force "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" gh-pages:gh-pages
+
       - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          VERSION=$(grep '^Version:' control | awk '{print $2}' | tr -d '\r')
           DEB_FILE=$(ls packages/*.deb | head -n 1)
-          gh release delete v1.2.2 --yes 2>/dev/null || true
-          gh release create v1.2.2 "$DEB_FILE" \
-            --title "YTMRemoteSafari v1.2.2 (iOS 15+ Rootless)" \
-            --notes "Thêm icon YouTube Music Remote cho Cài đặt iPhone & Sileo, hiển thị phiên bản tweak trực tiếp trong mục Cài đặt."
+          gh release delete "v${VERSION}" --yes 2>/dev/null || true
+          gh release create "v${VERSION}" "$DEB_FILE" \
+            --title "YTMRemoteSafari v${VERSION} (iOS 15+ Rootless)" \
+            --notes "Sửa hiển thị icon trong Cài đặt iPhone (icon.png trong YTMRemoteSafariPrefs.bundle) và tự động xuất bản Sileo Rootless APT Repo tại https://dapo990.github.io/ytm-remote-safari-tweak/."
