@@ -7,7 +7,7 @@ static NSString *const kPrefsSuite = @"com.youtubemusicremote.safari";
 static BOOL kEnabled = YES;
 static BOOL kAutoplayEnabled = YES;
 static BOOL kBackgroundAudioEnabled = YES;
-static UIBackgroundTaskIdentifier kBgTaskId = UIBackgroundTaskInvalid;
+static UIBackgroundTaskIdentifier kBgTaskId = 0;
 
 static NSString *const kVisibilitySpoofJS =
 @"(function(){"
@@ -218,6 +218,7 @@ static void prefsChangedCallback(CFNotificationCenterRef center,
 }
 
 %ctor {
+    kBgTaskId = UIBackgroundTaskInvalid;
     reloadPrefs();
     CFNotificationCenterAddObserver(
         CFNotificationCenterGetDarwinNotifyCenter(),
