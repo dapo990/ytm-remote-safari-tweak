@@ -142,6 +142,52 @@
 		</dict>
 		<dict>
 			<key>cell</key>
+			<string>PSLinkListCell</string>
+			<key>id</key>
+			<string>selLockQueueCount</string>
+			<key>default</key>
+			<string>5</string>
+			<key>defaults</key>
+			<string>com.youtubemusicremote.safari</string>
+			<key>key</key>
+			<string>lockQueueCount</string>
+			<key>label</key>
+			<string>Số bài tiếp theo khi khóa</string>
+			<key>detail</key>
+			<string>PSListItemsController</string>
+			<key>validValues</key>
+			<array>
+				<string>0</string>
+				<string>1</string>
+				<string>2</string>
+				<string>3</string>
+				<string>4</string>
+				<string>5</string>
+				<string>6</string>
+				<string>7</string>
+				<string>8</string>
+				<string>10</string>
+			</array>
+			<key>validTitles</key>
+			<array>
+				<string>Ẩn (0 bài)</string>
+				<string>1 bài</string>
+				<string>2 bài</string>
+				<string>3 bài</string>
+				<string>4 bài</string>
+				<string>5 bài</string>
+				<string>6 bài</string>
+				<string>7 bài</string>
+				<string>8 bài</string>
+				<string>10 bài</string>
+			</array>
+			<key>get</key>
+			<string>readLockQueueCount:</string>
+			<key>set</key>
+			<string>setLockQueueCount:specifier:</string>
+		</dict>
+		<dict>
+			<key>cell</key>
 			<string>PSGroupCell</string>
 			<key>id</key>
 			<string>groupServer</string>

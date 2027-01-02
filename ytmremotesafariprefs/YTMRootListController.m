@@ -34,6 +34,7 @@ static NSString *const kPrefsSuite = @"com.youtubemusicremote.safari";
         @"groupLockUnlock": @"Unlock on iPhone (Admin Lock)",
         @"swAllowBiometric": @"Touch ID / Face ID / Passcode",
         @"swAllowPassword": @"Unlock with Admin Password",
+        @"selLockQueueCount": @"Up Next Count (Lock Screen)",
         @"groupServer": @"iPhone Server Controls",
         @"txtPort": @"Server Port",
         @"btnStart": @"Start Server",
@@ -52,6 +53,7 @@ static NSString *const kPrefsSuite = @"com.youtubemusicremote.safari";
         @"groupLockUnlock": @"Mở khóa trên iPhone (Admin Lock)",
         @"swAllowBiometric": @"Vân tay / Face ID / Mật mã iPhone",
         @"swAllowPassword": @"Mở khóa bằng mật khẩu Admin",
+        @"selLockQueueCount": @"Số bài tiếp theo khi khóa",
         @"groupServer": @"Điều khiển Server trên iPhone",
         @"txtPort": @"Cổng Server",
         @"btnStart": @"Bật Server",
@@ -87,6 +89,13 @@ static NSString *const kPrefsSuite = @"com.youtubemusicremote.safari";
         NSString *footer = footers[sid];
         if (footer.length) {
             [spec setProperty:footer forKey:@"footerText"];
+        }
+        if ([sid isEqualToString:@"selLockQueueCount"]) {
+            NSArray *vals = @[@"0", @"1", @"2", @"3", @"4", @"5", @"6", @"7", @"8", @"10"];
+            NSArray *titles = en
+                ? @[@"Hide (0)", @"1 track", @"2 tracks", @"3 tracks", @"4 tracks", @"5 tracks", @"6 tracks", @"7 tracks", @"8 tracks", @"10 tracks"]
+                : @[@"Ẩn (0 bài)", @"1 bài", @"2 bài", @"3 bài", @"4 bài", @"5 bài", @"6 bài", @"7 bài", @"8 bài", @"10 bài"];
+            [spec setValues:vals titles:titles shortTitles:titles];
         }
     }
 }
@@ -157,9 +166,41 @@ static NSString *const kPrefsSuite = @"com.youtubemusicremote.safari";
     });
 }
 
+- (id)readLockQueueCount:(id)specifier {
+    NSUserDefaults *defaults = [[NSUserDefaults alloc] initWithSuiteName:kPrefsSuite];
+    id val = [defaults objectForKey:@"lockQueueCount"];
+    if (val == nil) return @"5";
+    NSInteger n = [val integerValue];
+    if (n < 0) n = 0;
+    if (n > 10) n = 10;
+    return [NSString stringWithFormat:@"%ld", (long)n];
+}
+
+- (void)setLockQueueCount:(id)value specifier:(id)specifier {
+    NSInteger n = [value integerValue];
+    if (n < 0) n = 0;
+    if (n > 10) n = 10;
+    NSString *strVal = [NSString stringWithFormat:@"%ld", (long)n];
+    NSUserDefaults *defaults = [[NSUserDefaults alloc] initWithSuiteName:kPrefsSuite];
+    [defaults setObject:strVal forKey:@"lockQueueCount"];
+    [defaults synchronize];
+
+    NSString *port = [self configuredPort];
+    NSURL *url = [NSURL URLWithString:[NSString stringWithFormat:@"http://127.0.0.1:%@/api/lock-queue-count", port]];
+    if (url) {
+        NSMutableURLRequest *req = [NSMutableURLRequest requestWithURL:url cachePolicy:NSURLRequestReloadIgnoringLocalCacheData timeoutInterval:3.0];
+        req.HTTPMethod = @"POST";
+        [req setValue:@"application/json" forHTTPHeaderField:@"Content-Type"];
+        req.HTTPBody = [NSJSONSerialization dataWithJSONObject:@{@"lockQueueCount": @(n)} options:0 error:nil];
+        [[[NSURLSession sharedSession] dataTaskWithRequest:req completionHandler:^(NSData *data, NSURLResponse *resp, NSError *err) {
+            (void)data; (void)resp; (void)err;
+        }] resume];
+    }
+}
+
 - (id)tweakVersion:(id)specifier {
     NSString *ver = [[NSBundle bundleForClass:[self class]] objectForInfoDictionaryKey:@"CFBundleShortVersionString"];
-    return ver.length ? [NSString stringWithFormat:@"v%@", ver] : @"v1.5.6";
+    return ver.length ? [NSString stringWithFormat:@"v%@", ver] : @"v1.5.7";
 }
 
 - (NSString *)configuredPort {
