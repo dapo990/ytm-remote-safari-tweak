@@ -146,7 +146,6 @@ static void sendLocalUnlockRequest(NSDictionary *payload, void (^completion)(BOO
     btn.layer.cornerRadius = 22.0;
     btn.layer.borderWidth = 1.0;
     btn.layer.borderColor = [UIColor colorWithWhite:1.0 alpha:0.28].CGColor;
-    btn.contentEdgeInsets = UIEdgeInsetsMake(10.0, 22.0, 10.0, 22.0);
     [btn addTarget:self action:@selector(handleUnlockTap) forControlEvents:UIControlEventTouchUpInside];
     [self.view addSubview:btn];
     self.unlockButton = btn;
@@ -154,6 +153,7 @@ static void sendLocalUnlockRequest(NSDictionary *payload, void (^completion)(BOO
     [NSLayoutConstraint activateConstraints:@[
         [btn.centerXAnchor constraintEqualToAnchor:self.view.centerXAnchor],
         [btn.bottomAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.bottomAnchor constant:-22.0],
+        [btn.widthAnchor constraintGreaterThanOrEqualToConstant:176.0],
         [btn.heightAnchor constraintEqualToConstant:44.0]
     ]];
 
