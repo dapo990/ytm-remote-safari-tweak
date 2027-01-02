@@ -21,10 +21,8 @@ static BOOL kUnlockAlertActive = NO;
 static int kLockNotifyToken = -1;
 static UIBackgroundTaskIdentifier kBgTaskId = 0;
 static UIWindow *kLockShieldWindow = nil;
-static NSHashTable<UIView *> *kHiddenSafariChromeViews = nil;
 
 static void updateSafariLockShield(void);
-static void applySafariChromeHidden(BOOL hidden);
 
 static NSString *const kVisibilitySpoofJS =
 @"(function(){"
@@ -174,7 +172,7 @@ static void sendLocalUnlockRequest(NSDictionary *payload, void (^completion)(BOO
         [bottomMask.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
         [bottomMask.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
         [bottomMask.bottomAnchor constraintEqualToAnchor:self.view.bottomAnchor],
-        [bottomMask.topAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.bottomAnchor constant:-76.0],
+        [bottomMask.topAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.bottomAnchor constant:-80.0],
 
         [btn.centerXAnchor constraintEqualToAnchor:self.view.centerXAnchor],
         [btn.bottomAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.bottomAnchor constant:-18.0],
@@ -260,61 +258,6 @@ static void sendLocalUnlockRequest(NSDictionary *payload, void (^completion)(BOO
 
 @end
 
-static BOOL isSafariChromeView(UIView *v) {
-    if (!v) return NO;
-    NSString *cls = NSStringFromClass([v class]) ?: @"";
-    return ([cls containsString:@"Capsule"] ||
-            [cls containsString:@"NavigationBar"] ||
-            [cls containsString:@"UnifiedBar"] ||
-            [cls containsString:@"UnifiedTabBar"] ||
-            [cls containsString:@"BrowserToolbar"] ||
-            [cls containsString:@"BarBackground"] ||
-            [cls isEqualToString:@"_SFToolbar"] ||
-            [cls isEqualToString:@"TabBar"]);
-}
-
-static void hideSafariChromeInHierarchy(UIView *root) {
-    if (!root) return;
-    if (isSafariChromeView(root)) {
-        if (!kHiddenSafariChromeViews) {
-            kHiddenSafariChromeViews = [NSHashTable weakObjectsHashTable];
-        }
-        [kHiddenSafariChromeViews addObject:root];
-        if (!root.hidden) root.hidden = YES;
-        if (root.alpha > 0.0) root.alpha = 0.0;
-        return;
-    }
-    for (UIView *sub in root.subviews) {
-        hideSafariChromeInHierarchy(sub);
-    }
-}
-
-static void applySafariChromeHidden(BOOL hidden) {
-    if (hidden) {
-        NSMutableSet<UIWindow *> *allWindows = [NSMutableSet set];
-        for (UIScene *scene in [UIApplication sharedApplication].connectedScenes) {
-            if ([scene isKindOfClass:[UIWindowScene class]]) {
-                for (UIWindow *w in ((UIWindowScene *)scene).windows) {
-                    if (w && w != kLockShieldWindow) {
-                        [allWindows addObject:w];
-                    }
-                }
-            }
-        }
-        for (UIWindow *w in allWindows) {
-            hideSafariChromeInHierarchy(w);
-        }
-    } else if (kHiddenSafariChromeViews) {
-        for (UIView *v in [kHiddenSafariChromeViews allObjects]) {
-            if (v) {
-                v.hidden = NO;
-                v.alpha = 1.0;
-            }
-        }
-        [kHiddenSafariChromeViews removeAllObjects];
-    }
-}
-
 static void updateSafariLockShield(void) {
     dispatch_async(dispatch_get_main_queue(), ^{
         BOOL locked = (kEnabled && isAdminLocked());
@@ -345,15 +288,8 @@ static void updateSafariLockShield(void) {
             kLockShieldWindow.frame = [UIScreen mainScreen].bounds;
             kLockShieldWindow.hidden = NO;
             [kLockShieldWindow makeKeyAndVisible];
-            applySafariChromeHidden(YES);
-            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.25 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-                if (kEnabled && isAdminLocked()) {
-                    applySafariChromeHidden(YES);
-                }
-            });
         } else {
             kUnlockAlertActive = NO;
-            applySafariChromeHidden(NO);
             if (kLockShieldWindow) {
                 if (kLockShieldWindow.rootViewController.presentedViewController) {
                     [kLockShieldWindow.rootViewController dismissViewControllerAnimated:NO completion:nil];
@@ -681,56 +617,6 @@ static BOOL isAllowedUnlockWindow(UIWindow *win) {
     %orig;
 }
 
-%end
-
-static void ytmTrackHiddenChromeView(UIView *v) {
-    if (!v) return;
-    if (!kHiddenSafariChromeViews) {
-        kHiddenSafariChromeViews = [NSHashTable weakObjectsHashTable];
-    }
-    [kHiddenSafariChromeViews addObject:v];
-}
-
-%hook SFCapsuleCollectionView
-- (void)layoutSubviews { %orig; if (kEnabled && isAdminLocked()) { ytmTrackHiddenChromeView((UIView *)self); [(UIView *)self setHidden:YES]; [(UIView *)self setAlpha:0.0]; } }
-- (void)setHidden:(BOOL)hidden { if (!hidden && kEnabled && isAdminLocked()) { ytmTrackHiddenChromeView((UIView *)self); %orig(YES); return; } %orig(hidden); }
-- (void)setAlpha:(CGFloat)alpha { if (alpha > 0.0 && kEnabled && isAdminLocked()) { ytmTrackHiddenChromeView((UIView *)self); %orig(0.0); return; } %orig(alpha); }
-%end
-
-%hook SFCapsuleNavigationBar
-- (void)layoutSubviews { %orig; if (kEnabled && isAdminLocked()) { ytmTrackHiddenChromeView((UIView *)self); [(UIView *)self setHidden:YES]; [(UIView *)self setAlpha:0.0]; } }
-- (void)setHidden:(BOOL)hidden { if (!hidden && kEnabled && isAdminLocked()) { ytmTrackHiddenChromeView((UIView *)self); %orig(YES); return; } %orig(hidden); }
-- (void)setAlpha:(CGFloat)alpha { if (alpha > 0.0 && kEnabled && isAdminLocked()) { ytmTrackHiddenChromeView((UIView *)self); %orig(0.0); return; } %orig(alpha); }
-%end
-
-%hook _SFNavigationBar
-- (void)layoutSubviews { %orig; if (kEnabled && isAdminLocked()) { ytmTrackHiddenChromeView((UIView *)self); [(UIView *)self setHidden:YES]; [(UIView *)self setAlpha:0.0]; } }
-- (void)setHidden:(BOOL)hidden { if (!hidden && kEnabled && isAdminLocked()) { ytmTrackHiddenChromeView((UIView *)self); %orig(YES); return; } %orig(hidden); }
-- (void)setAlpha:(CGFloat)alpha { if (alpha > 0.0 && kEnabled && isAdminLocked()) { ytmTrackHiddenChromeView((UIView *)self); %orig(0.0); return; } %orig(alpha); }
-%end
-
-%hook _SFToolbar
-- (void)layoutSubviews { %orig; if (kEnabled && isAdminLocked()) { ytmTrackHiddenChromeView((UIView *)self); [(UIView *)self setHidden:YES]; [(UIView *)self setAlpha:0.0]; } }
-- (void)setHidden:(BOOL)hidden { if (!hidden && kEnabled && isAdminLocked()) { ytmTrackHiddenChromeView((UIView *)self); %orig(YES); return; } %orig(hidden); }
-- (void)setAlpha:(CGFloat)alpha { if (alpha > 0.0 && kEnabled && isAdminLocked()) { ytmTrackHiddenChromeView((UIView *)self); %orig(0.0); return; } %orig(alpha); }
-%end
-
-%hook SFUnifiedBar
-- (void)layoutSubviews { %orig; if (kEnabled && isAdminLocked()) { ytmTrackHiddenChromeView((UIView *)self); [(UIView *)self setHidden:YES]; [(UIView *)self setAlpha:0.0]; } }
-- (void)setHidden:(BOOL)hidden { if (!hidden && kEnabled && isAdminLocked()) { ytmTrackHiddenChromeView((UIView *)self); %orig(YES); return; } %orig(hidden); }
-- (void)setAlpha:(CGFloat)alpha { if (alpha > 0.0 && kEnabled && isAdminLocked()) { ytmTrackHiddenChromeView((UIView *)self); %orig(0.0); return; } %orig(alpha); }
-%end
-
-%hook BrowserToolbar
-- (void)layoutSubviews { %orig; if (kEnabled && isAdminLocked()) { ytmTrackHiddenChromeView((UIView *)self); [(UIView *)self setHidden:YES]; [(UIView *)self setAlpha:0.0]; } }
-- (void)setHidden:(BOOL)hidden { if (!hidden && kEnabled && isAdminLocked()) { ytmTrackHiddenChromeView((UIView *)self); %orig(YES); return; } %orig(hidden); }
-- (void)setAlpha:(CGFloat)alpha { if (alpha > 0.0 && kEnabled && isAdminLocked()) { ytmTrackHiddenChromeView((UIView *)self); %orig(0.0); return; } %orig(alpha); }
-%end
-
-%hook NavigationBar
-- (void)layoutSubviews { %orig; if (kEnabled && isAdminLocked()) { ytmTrackHiddenChromeView((UIView *)self); [(UIView *)self setHidden:YES]; [(UIView *)self setAlpha:0.0]; } }
-- (void)setHidden:(BOOL)hidden { if (!hidden && kEnabled && isAdminLocked()) { ytmTrackHiddenChromeView((UIView *)self); %orig(YES); return; } %orig(hidden); }
-- (void)setAlpha:(CGFloat)alpha { if (alpha > 0.0 && kEnabled && isAdminLocked()) { ytmTrackHiddenChromeView((UIView *)self); %orig(0.0); return; } %orig(alpha); }
 %end
 
 %end
