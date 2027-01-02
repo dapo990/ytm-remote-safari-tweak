@@ -32,7 +32,7 @@ static NSString *const kPrefsSuite = @"com.youtubemusicremote.safari";
         @"swAutoplay": @"Autoplay Audio",
         @"swBackground": @"Background Audio on Lock Screen",
         @"groupLockUnlock": @"Unlock on iPhone (Admin Lock)",
-        @"swAllowBiometric": @"Unlock with Touch ID / Face ID",
+        @"swAllowBiometric": @"Touch ID / Face ID / Passcode",
         @"swAllowPassword": @"Unlock with Admin Password",
         @"groupServer": @"iPhone Server Controls",
         @"txtPort": @"Server Port",
@@ -50,7 +50,7 @@ static NSString *const kPrefsSuite = @"com.youtubemusicremote.safari";
         @"swAutoplay": @"Tự phát nhạc (Autoplay)",
         @"swBackground": @"Phát nhạc nền khi tắt màn hình",
         @"groupLockUnlock": @"Mở khóa trên iPhone (Admin Lock)",
-        @"swAllowBiometric": @"Mở khóa bằng Vân tay / Face ID",
+        @"swAllowBiometric": @"Vân tay / Face ID / Mật mã iPhone",
         @"swAllowPassword": @"Mở khóa bằng mật khẩu Admin",
         @"groupServer": @"Điều khiển Server trên iPhone",
         @"txtPort": @"Cổng Server",
@@ -159,7 +159,7 @@ static NSString *const kPrefsSuite = @"com.youtubemusicremote.safari";
 
 - (id)tweakVersion:(id)specifier {
     NSString *ver = [[NSBundle bundleForClass:[self class]] objectForInfoDictionaryKey:@"CFBundleShortVersionString"];
-    return ver.length ? [NSString stringWithFormat:@"v%@", ver] : @"v1.5.0";
+    return ver.length ? [NSString stringWithFormat:@"v%@", ver] : @"v1.5.1";
 }
 
 - (NSString *)configuredPort {

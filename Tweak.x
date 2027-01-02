@@ -67,8 +67,9 @@ static void reloadPrefs(void) {
     kBackgroundAudioEnabled = (dict[@"backgroundAudioEnabled"] != nil) ? [dict[@"backgroundAudioEnabled"] boolValue] : YES;
     kAllowBiometricUnlock = (dict[@"allowBiometricUnlock"] != nil) ? [dict[@"allowBiometricUnlock"] boolValue] : YES;
     kAllowPasswordUnlock = (dict[@"allowPasswordUnlock"] != nil) ? [dict[@"allowPasswordUnlock"] boolValue] : YES;
-    if (dict[@"serverPort"] != nil && [dict[@"serverPort"] integerValue] > 0) {
-        kServerPort = [dict[@"serverPort"] integerValue];
+    id portVal = dict[@"port"] ?: dict[@"serverPort"];
+    if (portVal != nil && [portVal integerValue] > 0) {
+        kServerPort = [portVal integerValue];
     } else {
         kServerPort = 3006;
     }
@@ -169,16 +170,13 @@ static void sendLocalUnlockRequest(NSDictionary *payload, void (^completion)(BOO
     if (kUnlockAlertActive) return;
     if (kAllowBiometricUnlock) {
         LAContext *ctx = [[LAContext alloc] init];
-        ctx.localizedFallbackTitle = kAllowPasswordUnlock
-            ? (isVietnameseLocale() ? @"Mật khẩu Admin" : @"Admin Password")
-            : @"";
         NSError *canEvalErr = nil;
-        if ([ctx canEvaluatePolicy:LAPolicyDeviceOwnerAuthenticationWithBiometrics error:&canEvalErr]) {
+        if ([ctx canEvaluatePolicy:LAPolicyDeviceOwnerAuthentication error:&canEvalErr]) {
             NSString *reason = isVietnameseLocale()
-                ? @"Xác thực vân tay / Face ID để mở khóa iPhone Player"
-                : @"Authenticate with Touch ID / Face ID to unlock iPhone Player";
+                ? @"Xác thực Vân tay / Face ID / Mật mã iPhone để mở khóa Player"
+                : @"Authenticate with Touch ID / Face ID / Passcode to unlock Player";
             kUnlockAlertActive = YES;
-            [ctx evaluatePolicy:LAPolicyDeviceOwnerAuthenticationWithBiometrics
+            [ctx evaluatePolicy:LAPolicyDeviceOwnerAuthentication
                 localizedReason:reason
                           reply:^(BOOL success, NSError *evalErr) {
                 dispatch_async(dispatch_get_main_queue(), ^{

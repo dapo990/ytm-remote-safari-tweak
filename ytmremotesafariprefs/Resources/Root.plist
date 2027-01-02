@@ -120,7 +120,7 @@
 			<key>key</key>
 			<string>allowBiometricUnlock</string>
 			<key>label</key>
-			<string>Mở khóa bằng Vân tay / Face ID</string>
+			<string>Vân tay / Face ID / Mật mã iPhone</string>
 			<key>PostNotification</key>
 			<string>com.youtubemusicremote.safari/ReloadPrefs</string>
 		</dict>
