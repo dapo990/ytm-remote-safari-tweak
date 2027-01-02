@@ -1,0 +1,16 @@
+Origin: YouTube Music Remote Repo
+Label: YTMRemote
+Suite: stable
+Version: 1.0
+Codename: ios
+Architectures: iphoneos-arm64
+Components: main
+Description: Official iOS 15+ Rootless Sileo Repo for YouTube Music Remote Safari Tweak
+MD5Sum:
+ 73f19433b6a4576de308edc200df253e              864 Packages
+ d380a4b9f528bc0393a55eb6ad3ffdb1              558 Packages.gz
+ b7b5374782500216e0312e3c61e3054e              618 Packages.bz2
+SHA256:
+ a5e649be4be45c285fde224559623e0fffaf47190418de72ebf6b890f74e69e4              864 Packages
+ ab0610b00068b8b5fe225e6946cc4f11cec4835d218e9740de687a3cf95711a2              558 Packages.gz
+ c79fa410159454a51296c609fde47353f7824561510bf5569d2b18b9af446012              618 Packages.bz2

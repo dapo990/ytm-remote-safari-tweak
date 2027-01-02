@@ -1,0 +1,36 @@
+{
+  "minVersion": "0.1",
+  "tintColor": "#FF2D55",
+  "class": "DepictionTabView",
+  "tabs": [
+    {
+      "class": "DepictionStackView",
+      "tabname": "Chi tiết",
+      "views": [
+        {
+          "class": "DepictionHeaderView",
+          "title": "YouTube Music Remote (v1.6.1)"
+        },
+        {
+          "class": "DepictionMarkdownView",
+          "markdown": "Tweak Safari rootless cho iOS 15+ (Dopamine):\n\n- Tự phát nhạc (Autoplay) không cần bấm Play lần đầu.\n- Phát nhạc nền khi tắt màn hình trong Safari.\n- Tiện ích `ytm-volume` daemon đồng bộ âm lượng hệ thống 2 chiều (~8ms).\n- Bảng điều khiển bật/tắt Server ngay trong Cài đặt iPhone."
+        },
+        {
+          "class": "DepictionTableTextView",
+          "title": "Phiên bản",
+          "text": "1.6.1"
+        },
+        {
+          "class": "DepictionTableTextView",
+          "title": "Kiến trúc",
+          "text": "Rootless (iphoneos-arm64)"
+        },
+        {
+          "class": "DepictionTableTextView",
+          "title": "Tác giả",
+          "text": "dapo990"
+        }
+      ]
+    }
+  ]
+}
