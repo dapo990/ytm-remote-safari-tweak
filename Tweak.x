@@ -136,24 +136,10 @@ static void attachVisibilitySpoofScript(WKUserContentController *controller) {
     [controller addUserScript:script];
 }
 
-static BOOL isSafariFrontmost(void) {
-    id app = [UIApplication sharedApplication];
-    SEL frontSel = NSSelectorFromString(@"_accessibilityFrontMostApplication");
-    if (app && [app respondsToSelector:frontSel]) {
-        id front = ((id (*)(id, SEL))objc_msgSend)(app, frontSel);
-        SEL bidSel = NSSelectorFromString(@"bundleIdentifier");
-        if (front && [front respondsToSelector:bidSel]) {
-            id bid = ((id (*)(id, SEL))objc_msgSend)(front, bidSel);
-            if ([bid isKindOfClass:[NSString class]]) {
-                return [(NSString *)bid isEqualToString:@"com.apple.mobilesafari"];
-            }
-        }
-    }
-    return NO;
-}
-
 static BOOL shouldBlockSpringBoardExit(void) {
-    return kEnabled && isAdminLocked() && isSafariFrontmost();
+    // Unconditionally block Home / App Switcher / Control Center while Admin Lock is active.
+    // Server auto-unlocks immediately if /player disconnects, preventing any deadlock.
+    return kEnabled && isAdminLocked();
 }
 
 %group WebHooks
@@ -339,11 +325,39 @@ static BOOL shouldBlockSpringBoardExit(void) {
 
 %end
 
+%hook TabController
+
+- (void)closeTab:(id)tab animated:(BOOL)animated {
+    if (kEnabled && isAdminLocked()) {
+        return;
+    }
+    %orig;
+}
+
+- (void)closeAllOpenTabsAnimated:(BOOL)animated {
+    if (kEnabled && isAdminLocked()) {
+        return;
+    }
+    %orig;
+}
+
+%end
+
 %end
 
 %group SpringBoardLockHooks
 
 %hook SBHomeHardwareButton
+
+- (void)initialButtonDown:(id)arg1 {
+    if (shouldBlockSpringBoardExit()) return;
+    %orig;
+}
+
+- (void)initialButtonUp:(id)arg1 {
+    if (shouldBlockSpringBoardExit()) return;
+    %orig;
+}
 
 - (void)singlePressUp:(id)arg1 {
     if (shouldBlockSpringBoardExit()) return;
@@ -384,6 +398,11 @@ static BOOL shouldBlockSpringBoardExit(void) {
     %orig;
 }
 
+- (void)performInitialButtonUpActions {
+    if (shouldBlockSpringBoardExit()) return;
+    %orig;
+}
+
 - (void)performSinglePressUpActions {
     if (shouldBlockSpringBoardExit()) return;
     %orig;
@@ -411,17 +430,56 @@ static BOOL shouldBlockSpringBoardExit(void) {
 
 %end
 
+%hook SBUIController
+
+- (BOOL)handleHomeButtonSinglePressUp {
+    if (shouldBlockSpringBoardExit()) return YES;
+    return %orig;
+}
+
+- (BOOL)handleHomeButtonSinglePressUpForWindowScene:(id)scene {
+    if (shouldBlockSpringBoardExit()) return YES;
+    return %orig;
+}
+
+- (BOOL)handleHomeButtonDoublePressDown {
+    if (shouldBlockSpringBoardExit()) return YES;
+    return %orig;
+}
+
+- (BOOL)handleHomeButtonDoublePressDownForWindowScene:(id)scene {
+    if (shouldBlockSpringBoardExit()) return YES;
+    return %orig;
+}
+
+%end
+
 %hook SBMainSwitcherViewController
 
+- (BOOL)toggleMainSwitcherNoninteractivelyWithSource:(long long)source {
+    if (shouldBlockSpringBoardExit()) return NO;
+    return %orig;
+}
+
+- (BOOL)activateMainSwitcherWithSource:(long long)source animated:(BOOL)animated {
+    if (shouldBlockSpringBoardExit()) return NO;
+    return %orig;
+}
+
 - (void)_quitAppRepresentedByDisplayItem:(id)item forReason:(long long)reason {
-    if (kEnabled && isAdminLocked() && item) {
-        SEL bidSel = NSSelectorFromString(@"bundleIdentifier");
-        if ([item respondsToSelector:bidSel]) {
-            id bid = ((id (*)(id, SEL))objc_msgSend)(item, bidSel);
-            if ([bid isKindOfClass:[NSString class]] && [(NSString *)bid isEqualToString:@"com.apple.mobilesafari"]) {
-                return;
-            }
-        }
+    if (shouldBlockSpringBoardExit()) {
+        return;
+    }
+    %orig;
+}
+
+%end
+
+%hook SBFluidSwitcherViewController
+
+- (void)killContainer:(id)container forReason:(long long)reason {
+    if (shouldBlockSpringBoardExit()) {
+        return;
     }
     %orig;
 }
