@@ -31,6 +31,9 @@ static NSString *const kPrefsSuite = @"com.youtubemusicremote.safari";
         @"swEnabled": @"Enable Safari Tweak",
         @"swAutoplay": @"Autoplay Audio",
         @"swBackground": @"Background Audio on Lock Screen",
+        @"groupLockUnlock": @"Unlock on iPhone (Admin Lock)",
+        @"swAllowBiometric": @"Unlock with Touch ID / Face ID",
+        @"swAllowPassword": @"Unlock with Admin Password",
         @"groupServer": @"iPhone Server Controls",
         @"txtPort": @"Server Port",
         @"btnStart": @"Start Server",
@@ -46,6 +49,9 @@ static NSString *const kPrefsSuite = @"com.youtubemusicremote.safari";
         @"swEnabled": @"Bật Tweak Safari",
         @"swAutoplay": @"Tự phát nhạc (Autoplay)",
         @"swBackground": @"Phát nhạc nền khi tắt màn hình",
+        @"groupLockUnlock": @"Mở khóa trên iPhone (Admin Lock)",
+        @"swAllowBiometric": @"Mở khóa bằng Vân tay / Face ID",
+        @"swAllowPassword": @"Mở khóa bằng mật khẩu Admin",
         @"groupServer": @"Điều khiển Server trên iPhone",
         @"txtPort": @"Cổng Server",
         @"btnStart": @"Bật Server",
@@ -60,11 +66,13 @@ static NSString *const kPrefsSuite = @"com.youtubemusicremote.safari";
     NSDictionary *footers = en ? @{
         @"groupLanguage": @"Sync language across iPhone Settings, Player page, and all Remote clients.",
         @"groupSafari": @"Automatically unlock Autoplay (no initial tap needed) and keep audio playing when the screen locks in Safari.",
+        @"groupLockUnlock": @"Allow unlocking directly on the iPhone Player screen with Touch ID/Face ID or Admin password while Admin Lock is active.",
         @"groupServer": @"Start or stop the Python 3 service (/var/mobile/YouTube-Music-Remote/server.py) directly from Settings.",
         @"groupInfo": @"YTMRemoteSafari · dapo990 (iOS 15+ Rootless)"
     } : @{
         @"groupLanguage": @"Đồng bộ ngôn ngữ giữa Cài đặt iPhone, trang Player và tất cả Remote.",
         @"groupSafari": @"Tự mở khóa Autoplay (không cần bấm Play lần đầu) và giữ âm thanh phát nền khi khóa màn hình trong Safari.",
+        @"groupLockUnlock": @"Cho phép mở khóa trực tiếp trên màn hình Player iPhone bằng Vân tay/Face ID hoặc mật khẩu Admin khi chế độ khóa đang bật.",
         @"groupServer": @"Bật/tắt dịch vụ Python 3 (/var/mobile/YouTube-Music-Remote/server.py) ngay trong Cài đặt.",
         @"groupInfo": @"YTMRemoteSafari · dapo990 (iOS 15+ Rootless)"
     };
@@ -151,7 +159,7 @@ static NSString *const kPrefsSuite = @"com.youtubemusicremote.safari";
 
 - (id)tweakVersion:(id)specifier {
     NSString *ver = [[NSBundle bundleForClass:[self class]] objectForInfoDictionaryKey:@"CFBundleShortVersionString"];
-    return ver.length ? [NSString stringWithFormat:@"v%@", ver] : @"v1.4.4";
+    return ver.length ? [NSString stringWithFormat:@"v%@", ver] : @"v1.5.0";
 }
 
 - (NSString *)configuredPort {

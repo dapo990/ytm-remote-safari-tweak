@@ -2,6 +2,7 @@
 #import <UIKit/UIKit.h>
 #import <WebKit/WebKit.h>
 #import <AVFoundation/AVFoundation.h>
+#import <LocalAuthentication/LocalAuthentication.h>
 #import <objc/message.h>
 #import <notify.h>
 
@@ -12,10 +13,16 @@ static const char *const kAdminLockNotifyName = "com.youtubemusicremote.safari/A
 static BOOL kEnabled = YES;
 static BOOL kAutoplayEnabled = YES;
 static BOOL kBackgroundAudioEnabled = YES;
+static BOOL kAllowBiometricUnlock = YES;
+static BOOL kAllowPasswordUnlock = YES;
+static NSInteger kServerPort = 3006;
 static BOOL kAdminLocked = NO;
+static BOOL kUnlockAlertActive = NO;
 static int kLockNotifyToken = -1;
 static UIBackgroundTaskIdentifier kBgTaskId = 0;
 static UIWindow *kLockShieldWindow = nil;
+
+static void updateSafariLockShield(void);
 
 static NSString *const kVisibilitySpoofJS =
 @"(function(){"
@@ -31,6 +38,14 @@ static NSString *const kVisibilitySpoofJS =
 "    });"
 "  } catch(e) {}"
 "})();";
+
+static BOOL isVietnameseLocale(void) {
+    NSArray<NSString *> *langs = [NSLocale preferredLanguages];
+    if (langs.count > 0 && [[langs firstObject] hasPrefix:@"vi"]) {
+        return YES;
+    }
+    return NO;
+}
 
 static BOOL isAdminLocked(void) {
     if (kLockNotifyToken != -1) {
@@ -50,6 +65,13 @@ static void reloadPrefs(void) {
     kEnabled = (dict[@"enabled"] != nil) ? [dict[@"enabled"] boolValue] : YES;
     kAutoplayEnabled = (dict[@"autoplayEnabled"] != nil) ? [dict[@"autoplayEnabled"] boolValue] : YES;
     kBackgroundAudioEnabled = (dict[@"backgroundAudioEnabled"] != nil) ? [dict[@"backgroundAudioEnabled"] boolValue] : YES;
+    kAllowBiometricUnlock = (dict[@"allowBiometricUnlock"] != nil) ? [dict[@"allowBiometricUnlock"] boolValue] : YES;
+    kAllowPasswordUnlock = (dict[@"allowPasswordUnlock"] != nil) ? [dict[@"allowPasswordUnlock"] boolValue] : YES;
+    if (dict[@"serverPort"] != nil && [dict[@"serverPort"] integerValue] > 0) {
+        kServerPort = [dict[@"serverPort"] integerValue];
+    } else {
+        kServerPort = 3006;
+    }
     if (dict[@"adminLocked"] != nil) {
         kAdminLocked = [dict[@"adminLocked"] boolValue];
     }
@@ -61,6 +83,160 @@ static void reloadPrefs(void) {
         }
     }
 }
+
+static void sendLocalUnlockRequest(NSDictionary *payload, void (^completion)(BOOL ok, NSString *errMsg)) {
+    NSString *urlStr = [NSString stringWithFormat:@"http://127.0.0.1:%ld/api/unlock-local", (long)kServerPort];
+    NSURL *url = [NSURL URLWithString:urlStr];
+    NSMutableURLRequest *req = [NSMutableURLRequest requestWithURL:url];
+    req.HTTPMethod = @"POST";
+    req.timeoutInterval = 5.0;
+    [req setValue:@"application/json" forHTTPHeaderField:@"Content-Type"];
+    NSError *jsonErr = nil;
+    req.HTTPBody = [NSJSONSerialization dataWithJSONObject:payload options:0 error:&jsonErr];
+
+    NSURLSessionConfiguration *cfg = [NSURLSessionConfiguration ephemeralSessionConfiguration];
+    NSURLSession *session = [NSURLSession sessionWithConfiguration:cfg];
+    [[session dataTaskWithRequest:req completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
+        BOOL ok = NO;
+        NSString *errMsg = nil;
+        if (!error && data) {
+            NSDictionary *respObj = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
+            if ([respObj isKindOfClass:[NSDictionary class]]) {
+                ok = [respObj[@"ok"] boolValue];
+                if (!ok && [respObj[@"error"] isKindOfClass:[NSString class]]) {
+                    errMsg = respObj[@"error"];
+                }
+            }
+        } else if (error) {
+            errMsg = isVietnameseLocale() ? @"Không kết nối được server cục bộ." : @"Cannot reach local server.";
+        }
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (ok) {
+                kAdminLocked = NO;
+                kUnlockAlertActive = NO;
+                updateSafariLockShield();
+            }
+            if (completion) {
+                completion(ok, errMsg);
+            }
+        });
+    }] resume];
+}
+
+@interface YTMUnlockShieldViewController : UIViewController
+@property (nonatomic, strong) UIButton *unlockButton;
+- (void)refreshUnlockButtonVisibility;
+- (void)presentPasswordAlertWithError:(NSString *)errorMsg;
+@end
+
+@implementation YTMUnlockShieldViewController
+
+- (void)viewDidLoad {
+    [super viewDidLoad];
+    self.view.backgroundColor = [UIColor clearColor];
+    self.view.userInteractionEnabled = YES;
+
+    UIButton *btn = [UIButton buttonWithType:UIButtonTypeSystem];
+    btn.translatesAutoresizingMaskIntoConstraints = NO;
+    NSString *title = isVietnameseLocale() ? @"Mở khóa Player" : @"Unlock Player";
+    [btn setTitle:title forState:UIControlStateNormal];
+    [btn setTitleColor:[UIColor whiteColor] forState:UIControlStateNormal];
+    btn.titleLabel.font = [UIFont systemFontOfSize:15.0 weight:UIFontWeightSemibold];
+    btn.backgroundColor = [UIColor colorWithWhite:0.1 alpha:0.78];
+    btn.layer.cornerRadius = 22.0;
+    btn.layer.borderWidth = 1.0;
+    btn.layer.borderColor = [UIColor colorWithWhite:1.0 alpha:0.28].CGColor;
+    btn.contentEdgeInsets = UIEdgeInsetsMake(10.0, 22.0, 10.0, 22.0);
+    [btn addTarget:self action:@selector(handleUnlockTap) forControlEvents:UIControlEventTouchUpInside];
+    [self.view addSubview:btn];
+    self.unlockButton = btn;
+
+    [NSLayoutConstraint activateConstraints:@[
+        [btn.centerXAnchor constraintEqualToAnchor:self.view.centerXAnchor],
+        [btn.bottomAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.bottomAnchor constant:-22.0],
+        [btn.heightAnchor constraintEqualToConstant:44.0]
+    ]];
+
+    [self refreshUnlockButtonVisibility];
+}
+
+- (void)refreshUnlockButtonVisibility {
+    BOOL show = (kAllowBiometricUnlock || kAllowPasswordUnlock);
+    self.unlockButton.hidden = !show;
+}
+
+- (void)handleUnlockTap {
+    if (kUnlockAlertActive) return;
+    if (kAllowBiometricUnlock) {
+        LAContext *ctx = [[LAContext alloc] init];
+        ctx.localizedFallbackTitle = kAllowPasswordUnlock
+            ? (isVietnameseLocale() ? @"Mật khẩu Admin" : @"Admin Password")
+            : @"";
+        NSError *canEvalErr = nil;
+        if ([ctx canEvaluatePolicy:LAPolicyDeviceOwnerAuthenticationWithBiometrics error:&canEvalErr]) {
+            NSString *reason = isVietnameseLocale()
+                ? @"Xác thực vân tay / Face ID để mở khóa iPhone Player"
+                : @"Authenticate with Touch ID / Face ID to unlock iPhone Player";
+            kUnlockAlertActive = YES;
+            [ctx evaluatePolicy:LAPolicyDeviceOwnerAuthenticationWithBiometrics
+                localizedReason:reason
+                          reply:^(BOOL success, NSError *evalErr) {
+                dispatch_async(dispatch_get_main_queue(), ^{
+                    if (success) {
+                        sendLocalUnlockRequest(@{ @"biometricVerified": @YES }, ^(BOOL ok, NSString *errMsg) {
+                            kUnlockAlertActive = NO;
+                            if (!ok && kAllowPasswordUnlock) {
+                                [self presentPasswordAlertWithError:errMsg];
+                            }
+                        });
+                    } else {
+                        kUnlockAlertActive = NO;
+                        if (kAllowPasswordUnlock && evalErr.code != LAErrorUserCancel && evalErr.code != LAErrorSystemCancel) {
+                            [self presentPasswordAlertWithError:nil];
+                        }
+                    }
+                });
+            }];
+            return;
+        }
+    }
+    if (kAllowPasswordUnlock) {
+        [self presentPasswordAlertWithError:nil];
+    }
+}
+
+- (void)presentPasswordAlertWithError:(NSString *)errorMsg {
+    kUnlockAlertActive = YES;
+    NSString *title = isVietnameseLocale() ? @"Mở khóa Player" : @"Unlock Player";
+    NSString *msg = errorMsg ?: (isVietnameseLocale()
+        ? @"Nhập mật khẩu Admin để mở khóa màn hình."
+        : @"Enter Admin password to unlock the screen.");
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:title
+                                                                   message:msg
+                                                            preferredStyle:UIAlertControllerStyleAlert];
+    [alert addTextFieldWithConfigurationHandler:^(UITextField *tf) {
+        tf.secureTextEntry = YES;
+        tf.placeholder = isVietnameseLocale() ? @"Mật khẩu Admin" : @"Admin Password";
+        tf.returnKeyType = UIReturnKeyDone;
+    }];
+    NSString *cancelTitle = isVietnameseLocale() ? @"Hủy" : @"Cancel";
+    NSString *okTitle = isVietnameseLocale() ? @"Mở khóa" : @"Unlock";
+    [alert addAction:[UIAlertAction actionWithTitle:cancelTitle style:UIAlertActionStyleCancel handler:^(UIAlertAction *a) {
+        kUnlockAlertActive = NO;
+    }]];
+    [alert addAction:[UIAlertAction actionWithTitle:okTitle style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
+        NSString *pwd = alert.textFields.firstObject.text ?: @"";
+        sendLocalUnlockRequest(@{ @"password": pwd }, ^(BOOL ok, NSString *errMsg) {
+            if (!ok) {
+                NSString *fallbackErr = isVietnameseLocale() ? @"Mật khẩu Admin không đúng." : @"Incorrect Admin password.";
+                [self presentPasswordAlertWithError:(errMsg ?: fallbackErr)];
+            }
+        });
+    }]];
+    [self presentViewController:alert animated:YES completion:nil];
+}
+
+@end
 
 static void updateSafariLockShield(void) {
     dispatch_async(dispatch_get_main_queue(), ^{
@@ -84,16 +260,20 @@ static void updateSafariLockShield(void) {
                 kLockShieldWindow.windowLevel = UIWindowLevelAlert + 500.0;
                 kLockShieldWindow.backgroundColor = [UIColor clearColor];
                 kLockShieldWindow.userInteractionEnabled = YES;
-                UIViewController *vc = [[UIViewController alloc] init];
-                vc.view.backgroundColor = [UIColor clearColor];
-                vc.view.userInteractionEnabled = YES;
+                YTMUnlockShieldViewController *vc = [[YTMUnlockShieldViewController alloc] init];
                 kLockShieldWindow.rootViewController = vc;
+            } else if ([kLockShieldWindow.rootViewController isKindOfClass:[YTMUnlockShieldViewController class]]) {
+                [(YTMUnlockShieldViewController *)kLockShieldWindow.rootViewController refreshUnlockButtonVisibility];
             }
             kLockShieldWindow.frame = [UIScreen mainScreen].bounds;
             kLockShieldWindow.hidden = NO;
             [kLockShieldWindow makeKeyAndVisible];
         } else {
+            kUnlockAlertActive = NO;
             if (kLockShieldWindow) {
+                if (kLockShieldWindow.rootViewController.presentedViewController) {
+                    [kLockShieldWindow.rootViewController dismissViewControllerAnimated:NO completion:nil];
+                }
                 kLockShieldWindow.hidden = YES;
                 kLockShieldWindow = nil;
             }
@@ -136,10 +316,62 @@ static void attachVisibilitySpoofScript(WKUserContentController *controller) {
     [controller addUserScript:script];
 }
 
+static BOOL isDeviceLockedOrCoverSheetVisible(void) {
+    Class lsMgrCls = NSClassFromString(@"SBLockScreenManager");
+    if (lsMgrCls && [lsMgrCls respondsToSelector:@selector(sharedInstance)]) {
+        id mgr = ((id (*)(id, SEL))objc_msgSend)(lsMgrCls, @selector(sharedInstance));
+        if (mgr) {
+            SEL uiLockedSel = NSSelectorFromString(@"isUILocked");
+            if ([mgr respondsToSelector:uiLockedSel] && ((BOOL (*)(id, SEL))objc_msgSend)(mgr, uiLockedSel)) {
+                return YES;
+            }
+            SEL lsVisSel = NSSelectorFromString(@"isLockScreenVisible");
+            if ([mgr respondsToSelector:lsVisSel] && ((BOOL (*)(id, SEL))objc_msgSend)(mgr, lsVisSel)) {
+                return YES;
+            }
+        }
+    }
+    Class csMgrCls = NSClassFromString(@"SBCoverSheetPresentationManager");
+    if (csMgrCls && [csMgrCls respondsToSelector:@selector(sharedInstance)]) {
+        id csMgr = ((id (*)(id, SEL))objc_msgSend)(csMgrCls, @selector(sharedInstance));
+        if (csMgr) {
+            SEL visSel = NSSelectorFromString(@"isVisible");
+            if ([csMgr respondsToSelector:visSel] && ((BOOL (*)(id, SEL))objc_msgSend)(csMgr, visSel)) {
+                return YES;
+            }
+        }
+    }
+    return NO;
+}
+
 static BOOL shouldBlockSpringBoardExit(void) {
-    // Unconditionally block Home / App Switcher / Control Center while Admin Lock is active.
-    // Server auto-unlocks immediately if /player disconnects, preventing any deadlock.
+    if (!kEnabled || !isAdminLocked()) return NO;
+    // On Lock Screen / Screen Off, allow Home (Touch ID) and swipe-up unlock so user can enter Safari.
+    if (isDeviceLockedOrCoverSheetVisible()) return NO;
+    return YES;
+}
+
+static BOOL shouldBlockLockScreenMedia(void) {
+    // Keep Lock Screen media controls and Control Center locked even when CoverSheet is visible.
     return kEnabled && isAdminLocked();
+}
+
+static BOOL isAllowedUnlockWindow(UIWindow *win) {
+    if (!win) return NO;
+    if (kLockShieldWindow && win == kLockShieldWindow) {
+        return (kAllowBiometricUnlock || kAllowPasswordUnlock);
+    }
+    if (kUnlockAlertActive) {
+        NSString *clsName = NSStringFromClass([win class]) ?: @"";
+        if ([clsName containsString:@"Keyboard"] ||
+            [clsName containsString:@"TextEffects"] ||
+            [clsName containsString:@"Alert"] ||
+            [clsName containsString:@"Dimming"] ||
+            [clsName containsString:@"Modal"]) {
+            return YES;
+        }
+    }
+    return NO;
 }
 
 %group WebHooks
@@ -296,6 +528,26 @@ static BOOL shouldBlockSpringBoardExit(void) {
     if (kEnabled && isAdminLocked() && event) {
         UIEventType t = event.type;
         if (t == UIEventTypeTouches || t == UIEventTypePresses || (NSInteger)t == 10) {
+            if (kUnlockAlertActive) {
+                %orig(event);
+                return;
+            }
+            if ((kAllowBiometricUnlock || kAllowPasswordUnlock) && kLockShieldWindow && !kLockShieldWindow.hidden) {
+                NSSet<UITouch *> *touches = [event allTouches];
+                if (touches.count > 0) {
+                    BOOL allInShield = YES;
+                    for (UITouch *touch in touches) {
+                        if (!isAllowedUnlockWindow(touch.window)) {
+                            allInShield = NO;
+                            break;
+                        }
+                    }
+                    if (allInShield) {
+                        %orig(event);
+                        return;
+                    }
+                }
+            }
             return;
         }
     }
@@ -317,6 +569,10 @@ static BOOL shouldBlockSpringBoardExit(void) {
     if (kEnabled && isAdminLocked() && event) {
         UIEventType t = event.type;
         if (t == UIEventTypeTouches || t == UIEventTypePresses || (NSInteger)t == 10) {
+            if (isAllowedUnlockWindow(self)) {
+                %orig(event);
+                return;
+            }
             return;
         }
     }
@@ -559,14 +815,14 @@ static BOOL shouldBlockSpringBoardExit(void) {
 %hook SBControlCenterController
 
 - (BOOL)canBePresented {
-    if (shouldBlockSpringBoardExit()) {
+    if (shouldBlockLockScreenMedia()) {
         return NO;
     }
     return %orig;
 }
 
 - (void)presentAnimated:(BOOL)animated completion:(id)completion {
-    if (shouldBlockSpringBoardExit()) {
+    if (shouldBlockLockScreenMedia()) {
         return;
     }
     %orig;
@@ -577,7 +833,7 @@ static BOOL shouldBlockSpringBoardExit(void) {
 %hook MRUNowPlayingView
 
 - (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event {
-    if (shouldBlockSpringBoardExit()) {
+    if (shouldBlockLockScreenMedia()) {
         return nil;
     }
     return %orig;
@@ -588,7 +844,7 @@ static BOOL shouldBlockSpringBoardExit(void) {
 %hook MRUNowPlayingTimeControlsView
 
 - (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event {
-    if (shouldBlockSpringBoardExit()) {
+    if (shouldBlockLockScreenMedia()) {
         return nil;
     }
     return %orig;
@@ -599,7 +855,7 @@ static BOOL shouldBlockSpringBoardExit(void) {
 %hook MRUNowPlayingVolumeControlsView
 
 - (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event {
-    if (shouldBlockSpringBoardExit()) {
+    if (shouldBlockLockScreenMedia()) {
         return nil;
     }
     return %orig;
@@ -610,7 +866,7 @@ static BOOL shouldBlockSpringBoardExit(void) {
 %hook MRUNowPlayingTransportControlsView
 
 - (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event {
-    if (shouldBlockSpringBoardExit()) {
+    if (shouldBlockLockScreenMedia()) {
         return nil;
     }
     return %orig;
@@ -623,7 +879,7 @@ static BOOL shouldBlockSpringBoardExit(void) {
 - (void)viewDidLayoutSubviews {
     %orig;
     UIView *v = [(UIViewController *)self view];
-    if (v) v.userInteractionEnabled = !shouldBlockSpringBoardExit();
+    if (v) v.userInteractionEnabled = !shouldBlockLockScreenMedia();
 }
 
 %end
@@ -633,7 +889,7 @@ static BOOL shouldBlockSpringBoardExit(void) {
 - (void)viewDidLayoutSubviews {
     %orig;
     UIView *v = [(UIViewController *)self view];
-    if (v) v.userInteractionEnabled = !shouldBlockSpringBoardExit();
+    if (v) v.userInteractionEnabled = !shouldBlockLockScreenMedia();
 }
 
 %end
@@ -643,7 +899,7 @@ static BOOL shouldBlockSpringBoardExit(void) {
 - (void)viewDidLayoutSubviews {
     %orig;
     UIView *v = [(UIViewController *)self view];
-    if (v) v.userInteractionEnabled = !shouldBlockSpringBoardExit();
+    if (v) v.userInteractionEnabled = !shouldBlockLockScreenMedia();
 }
 
 %end

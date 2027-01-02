@@ -9,7 +9,7 @@ TWEAK_NAME = YTMRemoteSafari
 
 YTMRemoteSafari_FILES = Tweak.x
 YTMRemoteSafari_CFLAGS = -fobjc-arc
-YTMRemoteSafari_FRAMEWORKS = UIKit WebKit AVFoundation Foundation
+YTMRemoteSafari_FRAMEWORKS = UIKit WebKit AVFoundation Foundation LocalAuthentication
 
 include $(THEOS_MAKE_PATH)/tweak.mk
 

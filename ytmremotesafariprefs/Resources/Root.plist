@@ -102,6 +102,48 @@
 			<key>cell</key>
 			<string>PSGroupCell</string>
 			<key>id</key>
+			<string>groupLockUnlock</string>
+			<key>label</key>
+			<string>Mở khóa trên iPhone (Admin Lock)</string>
+			<key>footerText</key>
+			<string>Cho phép mở khóa trực tiếp trên màn hình Player iPhone bằng Vân tay/Face ID hoặc mật khẩu Admin khi chế độ khóa đang bật.</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>id</key>
+			<string>swAllowBiometric</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.youtubemusicremote.safari</string>
+			<key>key</key>
+			<string>allowBiometricUnlock</string>
+			<key>label</key>
+			<string>Mở khóa bằng Vân tay / Face ID</string>
+			<key>PostNotification</key>
+			<string>com.youtubemusicremote.safari/ReloadPrefs</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>id</key>
+			<string>swAllowPassword</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.youtubemusicremote.safari</string>
+			<key>key</key>
+			<string>allowPasswordUnlock</string>
+			<key>label</key>
+			<string>Mở khóa bằng mật khẩu Admin</string>
+			<key>PostNotification</key>
+			<string>com.youtubemusicremote.safari/ReloadPrefs</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>id</key>
 			<string>groupServer</string>
 			<key>label</key>
 			<string>Điều khiển Server trên iPhone</string>
