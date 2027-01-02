@@ -6,6 +6,10 @@
 
 extern char **environ;
 
+@interface PSSpecifier (YTMExtras)
+- (void)setValues:(NSArray *)values titles:(NSArray *)titles shortTitles:(NSArray *)shortTitles;
+@end
+
 static NSString *const kPrefsSuite = @"com.youtubemusicremote.safari";
 
 @implementation YTMRootListController
