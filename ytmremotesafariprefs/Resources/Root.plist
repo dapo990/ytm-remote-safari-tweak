@@ -152,7 +152,7 @@
 			<key>key</key>
 			<string>lockQueueCount</string>
 			<key>label</key>
-			<string>Số bài tiếp theo khi khóa</string>
+			<string>Số bài tiếp theo trên Player</string>
 			<key>detail</key>
 			<string>PSListItemsController</string>
 			<key>validValues</key>
