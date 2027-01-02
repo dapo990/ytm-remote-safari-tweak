@@ -205,7 +205,7 @@ static BOOL shouldBlockSpringBoardExit(void) {
 %hook WKWebView
 
 - (void)pauseAllMediaPlaybackWithCompletionHandler:(void (^)(void))completionHandler {
-    if (kEnabled && (kBackgroundAudioEnabled || isAdminLocked())) {
+    if (kEnabled && kBackgroundAudioEnabled) {
         activatePlaybackAudioSession();
         if (completionHandler) completionHandler();
         return;
@@ -214,7 +214,7 @@ static BOOL shouldBlockSpringBoardExit(void) {
 }
 
 - (void)setAllMediaPlaybackSuspended:(BOOL)suspended completionHandler:(void (^)(void))completionHandler {
-    if (suspended && kEnabled && (kBackgroundAudioEnabled || isAdminLocked())) {
+    if (suspended && kEnabled && kBackgroundAudioEnabled) {
         activatePlaybackAudioSession();
         if (completionHandler) completionHandler();
         return;
@@ -223,7 +223,7 @@ static BOOL shouldBlockSpringBoardExit(void) {
 }
 
 - (void)_setAllMediaPlaybackSuspended:(BOOL)suspended completionHandler:(void (^)(void))completionHandler {
-    if (suspended && kEnabled && (kBackgroundAudioEnabled || isAdminLocked())) {
+    if (suspended && kEnabled && kBackgroundAudioEnabled) {
         activatePlaybackAudioSession();
         if (completionHandler) completionHandler();
         return;
@@ -461,6 +461,11 @@ static BOOL shouldBlockSpringBoardExit(void) {
     return %orig;
 }
 
+- (BOOL)_toggleSwitcherNoninteractivelyWithSource:(long long)source {
+    if (shouldBlockSpringBoardExit()) return NO;
+    return %orig;
+}
+
 - (BOOL)activateMainSwitcherWithSource:(long long)source animated:(BOOL)animated {
     if (shouldBlockSpringBoardExit()) return NO;
     return %orig;
@@ -486,6 +491,42 @@ static BOOL shouldBlockSpringBoardExit(void) {
 
 %end
 
+%hook SBFluidSwitcherGestureManager
+
+- (BOOL)gestureRecognizerShouldBegin:(id)gr {
+    if (shouldBlockSpringBoardExit()) {
+        return NO;
+    }
+    return %orig;
+}
+
+- (void)_handleFluidGesture:(id)gr {
+    if (shouldBlockSpringBoardExit()) {
+        return;
+    }
+    %orig;
+}
+
+- (void)homeGestureInteractionBegan:(id)arg1 {
+    if (shouldBlockSpringBoardExit()) {
+        return;
+    }
+    %orig;
+}
+
+%end
+
+%hook SBHomeGestureInteraction
+
+- (BOOL)gestureRecognizerShouldBegin:(id)gr {
+    if (shouldBlockSpringBoardExit()) {
+        return NO;
+    }
+    return %orig;
+}
+
+%end
+
 %hook SBHomeGesturePanGestureRecognizer
 
 - (BOOL)shouldBegin {
@@ -493,6 +534,24 @@ static BOOL shouldBlockSpringBoardExit(void) {
         return NO;
     }
     return %orig;
+}
+
+- (void)touchesBegan:(id)touches withEvent:(id)event {
+    if (shouldBlockSpringBoardExit()) {
+        return;
+    }
+    %orig;
+}
+
+%end
+
+%hook SBFloatingDockController
+
+- (void)presentFloatingDockIfDismissedAnimated:(BOOL)animated completionHandler:(id)completion {
+    if (shouldBlockSpringBoardExit()) {
+        return;
+    }
+    %orig;
 }
 
 %end
@@ -511,6 +570,80 @@ static BOOL shouldBlockSpringBoardExit(void) {
         return;
     }
     %orig;
+}
+
+%end
+
+%hook MRUNowPlayingView
+
+- (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event {
+    if (shouldBlockSpringBoardExit()) {
+        return nil;
+    }
+    return %orig;
+}
+
+%end
+
+%hook MRUNowPlayingTimeControlsView
+
+- (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event {
+    if (shouldBlockSpringBoardExit()) {
+        return nil;
+    }
+    return %orig;
+}
+
+%end
+
+%hook MRUNowPlayingVolumeControlsView
+
+- (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event {
+    if (shouldBlockSpringBoardExit()) {
+        return nil;
+    }
+    return %orig;
+}
+
+%end
+
+%hook MRUNowPlayingTransportControlsView
+
+- (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event {
+    if (shouldBlockSpringBoardExit()) {
+        return nil;
+    }
+    return %orig;
+}
+
+%end
+
+%hook MRUCoverSheetViewController
+
+- (void)viewDidLayoutSubviews {
+    %orig;
+    UIView *v = [(UIViewController *)self view];
+    if (v) v.userInteractionEnabled = !shouldBlockSpringBoardExit();
+}
+
+%end
+
+%hook CSMediaControlsViewController
+
+- (void)viewDidLayoutSubviews {
+    %orig;
+    UIView *v = [(UIViewController *)self view];
+    if (v) v.userInteractionEnabled = !shouldBlockSpringBoardExit();
+}
+
+%end
+
+%hook MediaControlsPanelViewController
+
+- (void)viewDidLayoutSubviews {
+    %orig;
+    UIView *v = [(UIViewController *)self view];
+    if (v) v.userInteractionEnabled = !shouldBlockSpringBoardExit();
 }
 
 %end
