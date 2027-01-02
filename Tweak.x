@@ -376,6 +376,50 @@ static BOOL shouldBlockLockScreenMedia(void) {
     return kEnabled && isAdminLocked();
 }
 
+static CFAbsoluteTime kLastSafariLaunchTime = 0;
+
+static void bringSafariToForegroundIfNeeded(void) {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if (!kEnabled || !isAdminLocked()) return;
+        if (isDeviceLockedOrCoverSheetVisible()) return;
+
+        id sbApp = [UIApplication sharedApplication];
+        if (!sbApp) return;
+
+        SEL frontSel = NSSelectorFromString(@"_accessibilityFrontMostApplication");
+        if ([sbApp respondsToSelector:frontSel]) {
+            id frontApp = ((id (*)(id, SEL))objc_msgSend)(sbApp, frontSel);
+            if (frontApp && [frontApp respondsToSelector:@selector(bundleIdentifier)]) {
+                NSString *frontId = ((NSString *(*)(id, SEL))objc_msgSend)(frontApp, @selector(bundleIdentifier));
+                if ([frontId isEqualToString:@"com.apple.mobilesafari"]) {
+                    return;
+                }
+            }
+        }
+
+        CFAbsoluteTime now = CFAbsoluteTimeGetCurrent();
+        if (now - kLastSafariLaunchTime < 0.8) return;
+        kLastSafariLaunchTime = now;
+
+        BOOL launched = NO;
+        SEL launchSel = NSSelectorFromString(@"launchApplicationWithIdentifier:suspended:");
+        if ([sbApp respondsToSelector:launchSel]) {
+            launched = ((BOOL (*)(id, SEL, NSString *, BOOL))objc_msgSend)(sbApp, launchSel, @"com.apple.mobilesafari", NO);
+        }
+        if (!launched) {
+            Class wsCls = NSClassFromString(@"LSApplicationWorkspace");
+            SEL defSel = NSSelectorFromString(@"defaultWorkspace");
+            SEL openSel = NSSelectorFromString(@"openApplicationWithBundleID:");
+            if (wsCls && [wsCls respondsToSelector:defSel]) {
+                id ws = ((id (*)(id, SEL))objc_msgSend)(wsCls, defSel);
+                if (ws && [ws respondsToSelector:openSel]) {
+                    ((BOOL (*)(id, SEL, NSString *))objc_msgSend)(ws, openSel, @"com.apple.mobilesafari");
+                }
+            }
+        }
+    });
+}
+
 static BOOL isAllowedUnlockWindow(UIWindow *win) {
     if (!win) return NO;
     if (kLockShieldWindow && win == kLockShieldWindow) {
@@ -924,6 +968,19 @@ static BOOL isAllowedUnlockWindow(UIWindow *win) {
 
 %end
 
+%hook SBLockScreenManager
+
+- (void)_finishUIUnlockFromSource:(int)source withOptions:(id)options {
+    %orig;
+    if (kEnabled && isAdminLocked()) {
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.15 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            bringSafariToForegroundIfNeeded();
+        });
+    }
+}
+
+%end
+
 %end
 
 static void prefsChangedCallback(CFNotificationCenterRef center,
@@ -947,6 +1004,8 @@ static void adminLockOnCallback(CFNotificationCenterRef center,
     NSString *bundleId = [[NSBundle mainBundle] bundleIdentifier] ?: @"";
     if ([bundleId isEqualToString:@"com.apple.mobilesafari"]) {
         updateSafariLockShield();
+    } else if ([bundleId isEqualToString:@"com.apple.springboard"]) {
+        bringSafariToForegroundIfNeeded();
     }
 }
 
@@ -977,6 +1036,8 @@ static void adminLockOffCallback(CFNotificationCenterRef center,
         }
         if (isSafari) {
             updateSafariLockShield();
+        } else if (isSpringBoard && kAdminLocked) {
+            bringSafariToForegroundIfNeeded();
         }
     }) == NOTIFY_STATUS_OK) {
         kLockNotifyToken = token;
@@ -1014,6 +1075,13 @@ static void adminLockOffCallback(CFNotificationCenterRef center,
                                                           usingBlock:^(NSNotification *note) {
                 isAdminLocked();
                 updateSafariLockShield();
+                if (kEnabled && kAdminLocked) {
+                    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.25 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                        if (kEnabled && isAdminLocked()) {
+                            updateSafariLockShield();
+                        }
+                    });
+                }
             }];
         }
         [[NSNotificationCenter defaultCenter] addObserverForName:UIApplicationDidEnterBackgroundNotification
