@@ -159,7 +159,7 @@ static NSString *const kPrefsSuite = @"com.youtubemusicremote.safari";
 
 - (id)tweakVersion:(id)specifier {
     NSString *ver = [[NSBundle bundleForClass:[self class]] objectForInfoDictionaryKey:@"CFBundleShortVersionString"];
-    return ver.length ? [NSString stringWithFormat:@"v%@", ver] : @"v1.5.1";
+    return ver.length ? [NSString stringWithFormat:@"v%@", ver] : @"v1.5.2";
 }
 
 - (NSString *)configuredPort {
