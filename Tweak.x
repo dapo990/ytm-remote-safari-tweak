@@ -139,6 +139,12 @@ static void sendLocalUnlockRequest(NSDictionary *payload, void (^completion)(BOO
     self.view.backgroundColor = [UIColor clearColor];
     self.view.userInteractionEnabled = YES;
 
+    UIView *topMask = [[UIView alloc] init];
+    topMask.translatesAutoresizingMaskIntoConstraints = NO;
+    topMask.backgroundColor = [UIColor colorWithRed:(9.0 / 255.0) green:(11.0 / 255.0) blue:(17.0 / 255.0) alpha:1.0];
+    topMask.userInteractionEnabled = NO;
+    [self.view addSubview:topMask];
+
     UIView *bottomMask = [[UIView alloc] init];
     bottomMask.translatesAutoresizingMaskIntoConstraints = NO;
     bottomMask.backgroundColor = [UIColor colorWithRed:(9.0 / 255.0) green:(11.0 / 255.0) blue:(17.0 / 255.0) alpha:1.0];
@@ -160,6 +166,11 @@ static void sendLocalUnlockRequest(NSDictionary *payload, void (^completion)(BOO
     self.unlockButton = btn;
 
     [NSLayoutConstraint activateConstraints:@[
+        [topMask.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
+        [topMask.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
+        [topMask.topAnchor constraintEqualToAnchor:self.view.topAnchor],
+        [topMask.bottomAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.topAnchor],
+
         [bottomMask.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
         [bottomMask.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
         [bottomMask.bottomAnchor constraintEqualToAnchor:self.view.bottomAnchor],
@@ -249,28 +260,6 @@ static void sendLocalUnlockRequest(NSDictionary *payload, void (^completion)(BOO
 
 @end
 
-static void ytmApplyDarkBackdropToSafari(BOOL locked) {
-    UIColor *lockBg = [UIColor colorWithRed:(9.0 / 255.0) green:(11.0 / 255.0) blue:(17.0 / 255.0) alpha:1.0];
-    for (UIScene *scene in [UIApplication sharedApplication].connectedScenes) {
-        if ([scene isKindOfClass:[UIWindowScene class]]) {
-            for (UIWindow *w in ((UIWindowScene *)scene).windows) {
-                if (!w || w == kLockShieldWindow) continue;
-                if (locked) {
-                    w.backgroundColor = lockBg;
-                    if (w.rootViewController && w.rootViewController.view) {
-                        w.rootViewController.view.backgroundColor = lockBg;
-                    }
-                } else {
-                    w.backgroundColor = [UIColor systemBackgroundColor];
-                    if (w.rootViewController && w.rootViewController.view) {
-                        w.rootViewController.view.backgroundColor = [UIColor systemBackgroundColor];
-                    }
-                }
-            }
-        }
-    }
-}
-
 static BOOL isSafariChromeView(UIView *v) {
     if (!v) return NO;
     NSString *cls = NSStringFromClass([v class]) ?: @"";
@@ -301,7 +290,6 @@ static void hideSafariChromeInHierarchy(UIView *root) {
 }
 
 static void applySafariChromeHidden(BOOL hidden) {
-    ytmApplyDarkBackdropToSafari(hidden);
     if (hidden) {
         NSMutableSet<UIWindow *> *allWindows = [NSMutableSet set];
         for (UIScene *scene in [UIApplication sharedApplication].connectedScenes) {
