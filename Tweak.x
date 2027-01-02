@@ -167,12 +167,12 @@ static void sendLocalUnlockRequest(NSDictionary *payload, void (^completion)(BOO
         [topMask.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
         [topMask.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
         [topMask.topAnchor constraintEqualToAnchor:self.view.topAnchor],
-        [topMask.bottomAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.topAnchor],
+        [topMask.bottomAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.topAnchor constant:8.0],
 
         [bottomMask.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
         [bottomMask.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
         [bottomMask.bottomAnchor constraintEqualToAnchor:self.view.bottomAnchor],
-        [bottomMask.topAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.bottomAnchor constant:-80.0],
+        [bottomMask.topAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.bottomAnchor constant:-112.0],
 
         [btn.centerXAnchor constraintEqualToAnchor:self.view.centerXAnchor],
         [btn.bottomAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.bottomAnchor constant:-18.0],
