@@ -139,13 +139,19 @@ static void sendLocalUnlockRequest(NSDictionary *payload, void (^completion)(BOO
     self.view.backgroundColor = [UIColor clearColor];
     self.view.userInteractionEnabled = YES;
 
+    UIView *bottomMask = [[UIView alloc] init];
+    bottomMask.translatesAutoresizingMaskIntoConstraints = NO;
+    bottomMask.backgroundColor = [UIColor colorWithRed:(9.0 / 255.0) green:(11.0 / 255.0) blue:(17.0 / 255.0) alpha:1.0];
+    bottomMask.userInteractionEnabled = NO;
+    [self.view addSubview:bottomMask];
+
     UIButton *btn = [UIButton buttonWithType:UIButtonTypeSystem];
     btn.translatesAutoresizingMaskIntoConstraints = NO;
     NSString *title = isVietnameseLocale() ? @"Mở khóa Player" : @"Unlock Player";
     [btn setTitle:title forState:UIControlStateNormal];
     [btn setTitleColor:[UIColor whiteColor] forState:UIControlStateNormal];
     btn.titleLabel.font = [UIFont systemFontOfSize:15.0 weight:UIFontWeightSemibold];
-    btn.backgroundColor = [UIColor colorWithWhite:0.1 alpha:0.78];
+    btn.backgroundColor = [UIColor colorWithWhite:0.1 alpha:0.86];
     btn.layer.cornerRadius = 22.0;
     btn.layer.borderWidth = 1.0;
     btn.layer.borderColor = [UIColor colorWithWhite:1.0 alpha:0.28].CGColor;
@@ -154,8 +160,13 @@ static void sendLocalUnlockRequest(NSDictionary *payload, void (^completion)(BOO
     self.unlockButton = btn;
 
     [NSLayoutConstraint activateConstraints:@[
+        [bottomMask.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
+        [bottomMask.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
+        [bottomMask.bottomAnchor constraintEqualToAnchor:self.view.bottomAnchor],
+        [bottomMask.topAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.bottomAnchor constant:-76.0],
+
         [btn.centerXAnchor constraintEqualToAnchor:self.view.centerXAnchor],
-        [btn.bottomAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.bottomAnchor constant:-22.0],
+        [btn.bottomAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.bottomAnchor constant:-18.0],
         [btn.widthAnchor constraintGreaterThanOrEqualToConstant:176.0],
         [btn.heightAnchor constraintEqualToConstant:44.0]
     ]];
@@ -238,6 +249,28 @@ static void sendLocalUnlockRequest(NSDictionary *payload, void (^completion)(BOO
 
 @end
 
+static void ytmApplyDarkBackdropToSafari(BOOL locked) {
+    UIColor *lockBg = [UIColor colorWithRed:(9.0 / 255.0) green:(11.0 / 255.0) blue:(17.0 / 255.0) alpha:1.0];
+    for (UIScene *scene in [UIApplication sharedApplication].connectedScenes) {
+        if ([scene isKindOfClass:[UIWindowScene class]]) {
+            for (UIWindow *w in ((UIWindowScene *)scene).windows) {
+                if (!w || w == kLockShieldWindow) continue;
+                if (locked) {
+                    w.backgroundColor = lockBg;
+                    if (w.rootViewController && w.rootViewController.view) {
+                        w.rootViewController.view.backgroundColor = lockBg;
+                    }
+                } else {
+                    w.backgroundColor = [UIColor systemBackgroundColor];
+                    if (w.rootViewController && w.rootViewController.view) {
+                        w.rootViewController.view.backgroundColor = [UIColor systemBackgroundColor];
+                    }
+                }
+            }
+        }
+    }
+}
+
 static BOOL isSafariChromeView(UIView *v) {
     if (!v) return NO;
     NSString *cls = NSStringFromClass([v class]) ?: @"";
@@ -246,8 +279,8 @@ static BOOL isSafariChromeView(UIView *v) {
             [cls containsString:@"UnifiedBar"] ||
             [cls containsString:@"UnifiedTabBar"] ||
             [cls containsString:@"BrowserToolbar"] ||
+            [cls containsString:@"BarBackground"] ||
             [cls isEqualToString:@"_SFToolbar"] ||
-            [cls isEqualToString:@"SFBarBackgroundView"] ||
             [cls isEqualToString:@"TabBar"]);
 }
 
@@ -268,6 +301,7 @@ static void hideSafariChromeInHierarchy(UIView *root) {
 }
 
 static void applySafariChromeHidden(BOOL hidden) {
+    ytmApplyDarkBackdropToSafari(hidden);
     if (hidden) {
         NSMutableSet<UIWindow *> *allWindows = [NSMutableSet set];
         for (UIScene *scene in [UIApplication sharedApplication].connectedScenes) {
