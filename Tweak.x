@@ -3,13 +3,19 @@
 #import <WebKit/WebKit.h>
 #import <AVFoundation/AVFoundation.h>
 #import <objc/message.h>
+#import <notify.h>
 
 static NSString *const kPrefsSuite = @"com.youtubemusicremote.safari";
+static NSString *const kPrefsPath = @"/var/mobile/Library/Preferences/com.youtubemusicremote.safari.plist";
+static const char *const kAdminLockNotifyName = "com.youtubemusicremote.safari/AdminLockState";
+
 static BOOL kEnabled = YES;
 static BOOL kAutoplayEnabled = YES;
 static BOOL kBackgroundAudioEnabled = YES;
 static BOOL kAdminLocked = NO;
+static int kLockNotifyToken = -1;
 static UIBackgroundTaskIdentifier kBgTaskId = 0;
+static UIWindow *kLockShieldWindow = nil;
 
 static NSString *const kVisibilitySpoofJS =
 @"(function(){"
@@ -26,15 +32,73 @@ static NSString *const kVisibilitySpoofJS =
 "  } catch(e) {}"
 "})();";
 
+static BOOL isAdminLocked(void) {
+    if (kLockNotifyToken != -1) {
+        uint64_t state = 0;
+        if (notify_get_state(kLockNotifyToken, &state) == NOTIFY_STATUS_OK) {
+            kAdminLocked = (state != 0);
+            return kAdminLocked;
+        }
+    }
+    return kAdminLocked;
+}
+
 static void reloadPrefs(void) {
+    NSDictionary *fileDict = [NSDictionary dictionaryWithContentsOfFile:kPrefsPath];
     NSUserDefaults *defaults = [[NSUserDefaults alloc] initWithSuiteName:kPrefsSuite];
-    NSDictionary *dict = [defaults dictionaryRepresentation];
+    NSDictionary *dict = fileDict ?: [defaults dictionaryRepresentation];
     kEnabled = (dict[@"enabled"] != nil) ? [dict[@"enabled"] boolValue] : YES;
     kAutoplayEnabled = (dict[@"autoplayEnabled"] != nil) ? [dict[@"autoplayEnabled"] boolValue] : YES;
     kBackgroundAudioEnabled = (dict[@"backgroundAudioEnabled"] != nil) ? [dict[@"backgroundAudioEnabled"] boolValue] : YES;
     if (dict[@"adminLocked"] != nil) {
         kAdminLocked = [dict[@"adminLocked"] boolValue];
     }
+    // Prefer live kernel notify state when available
+    if (kLockNotifyToken != -1) {
+        uint64_t state = 0;
+        if (notify_get_state(kLockNotifyToken, &state) == NOTIFY_STATUS_OK) {
+            kAdminLocked = (state != 0);
+        }
+    }
+}
+
+static void updateSafariLockShield(void) {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        BOOL locked = (kEnabled && isAdminLocked());
+        if (locked) {
+            if (!kLockShieldWindow) {
+                UIWindowScene *activeScene = nil;
+                for (UIScene *scene in [UIApplication sharedApplication].connectedScenes) {
+                    if ([scene isKindOfClass:[UIWindowScene class]]) {
+                        activeScene = (UIWindowScene *)scene;
+                        if (scene.activationState == UISceneActivationStateForegroundActive) {
+                            break;
+                        }
+                    }
+                }
+                if (activeScene) {
+                    kLockShieldWindow = [[UIWindow alloc] initWithWindowScene:activeScene];
+                } else {
+                    kLockShieldWindow = [[UIWindow alloc] initWithFrame:[UIScreen mainScreen].bounds];
+                }
+                kLockShieldWindow.windowLevel = UIWindowLevelAlert + 500.0;
+                kLockShieldWindow.backgroundColor = [UIColor clearColor];
+                kLockShieldWindow.userInteractionEnabled = YES;
+                UIViewController *vc = [[UIViewController alloc] init];
+                vc.view.backgroundColor = [UIColor clearColor];
+                vc.view.userInteractionEnabled = YES;
+                kLockShieldWindow.rootViewController = vc;
+            }
+            kLockShieldWindow.frame = [UIScreen mainScreen].bounds;
+            kLockShieldWindow.hidden = NO;
+            [kLockShieldWindow makeKeyAndVisible];
+        } else {
+            if (kLockShieldWindow) {
+                kLockShieldWindow.hidden = YES;
+                kLockShieldWindow = nil;
+            }
+        }
+    });
 }
 
 static void activatePlaybackAudioSession(void) {
@@ -86,6 +150,10 @@ static BOOL isSafariFrontmost(void) {
         }
     }
     return NO;
+}
+
+static BOOL shouldBlockSpringBoardExit(void) {
+    return kEnabled && isAdminLocked() && isSafariFrontmost();
 }
 
 %group WebHooks
@@ -151,7 +219,7 @@ static BOOL isSafariFrontmost(void) {
 %hook WKWebView
 
 - (void)pauseAllMediaPlaybackWithCompletionHandler:(void (^)(void))completionHandler {
-    if (kEnabled && (kBackgroundAudioEnabled || kAdminLocked)) {
+    if (kEnabled && (kBackgroundAudioEnabled || isAdminLocked())) {
         activatePlaybackAudioSession();
         if (completionHandler) completionHandler();
         return;
@@ -160,7 +228,7 @@ static BOOL isSafariFrontmost(void) {
 }
 
 - (void)setAllMediaPlaybackSuspended:(BOOL)suspended completionHandler:(void (^)(void))completionHandler {
-    if (suspended && kEnabled && (kBackgroundAudioEnabled || kAdminLocked)) {
+    if (suspended && kEnabled && (kBackgroundAudioEnabled || isAdminLocked())) {
         activatePlaybackAudioSession();
         if (completionHandler) completionHandler();
         return;
@@ -169,7 +237,7 @@ static BOOL isSafariFrontmost(void) {
 }
 
 - (void)_setAllMediaPlaybackSuspended:(BOOL)suspended completionHandler:(void (^)(void))completionHandler {
-    if (suspended && kEnabled && (kBackgroundAudioEnabled || kAdminLocked)) {
+    if (suspended && kEnabled && (kBackgroundAudioEnabled || isAdminLocked())) {
         activatePlaybackAudioSession();
         if (completionHandler) completionHandler();
         return;
@@ -239,17 +307,34 @@ static BOOL isSafariFrontmost(void) {
 %hook UIApplication
 
 - (void)sendEvent:(UIEvent *)event {
-    if (kEnabled && kAdminLocked && event && event.type == UIEventTypeTouches) {
-        return;
+    if (kEnabled && isAdminLocked() && event) {
+        UIEventType t = event.type;
+        if (t == UIEventTypeTouches || t == UIEventTypePresses || (NSInteger)t == 10) {
+            return;
+        }
     }
     %orig(event);
 }
 
 - (void)terminateWithSuccess {
-    if (kEnabled && kAdminLocked) {
+    if (kEnabled && isAdminLocked()) {
         return;
     }
     %orig;
+}
+
+%end
+
+%hook UIWindow
+
+- (void)sendEvent:(UIEvent *)event {
+    if (kEnabled && isAdminLocked() && event) {
+        UIEventType t = event.type;
+        if (t == UIEventTypeTouches || t == UIEventTypePresses || (NSInteger)t == 10) {
+            return;
+        }
+    }
+    %orig(event);
 }
 
 %end
@@ -258,26 +343,69 @@ static BOOL isSafariFrontmost(void) {
 
 %group SpringBoardLockHooks
 
+%hook SBHomeHardwareButton
+
+- (void)singlePressUp:(id)arg1 {
+    if (shouldBlockSpringBoardExit()) return;
+    %orig;
+}
+
+- (void)acceleratedSinglePressUp:(id)arg1 {
+    if (shouldBlockSpringBoardExit()) return;
+    %orig;
+}
+
+- (void)doublePressDown:(id)arg1 {
+    if (shouldBlockSpringBoardExit()) return;
+    %orig;
+}
+
+- (void)doublePressUp:(id)arg1 {
+    if (shouldBlockSpringBoardExit()) return;
+    %orig;
+}
+
+- (void)longPress:(id)arg1 {
+    if (shouldBlockSpringBoardExit()) return;
+    %orig;
+}
+
+- (void)triplePressUp:(id)arg1 {
+    if (shouldBlockSpringBoardExit()) return;
+    %orig;
+}
+
+%end
+
 %hook SBHomeHardwareButtonActions
 
+- (void)performInitialButtonDownActions {
+    if (shouldBlockSpringBoardExit()) return;
+    %orig;
+}
+
 - (void)performSinglePressUpActions {
-    if (kEnabled && kAdminLocked && isSafariFrontmost()) {
-        return;
-    }
+    if (shouldBlockSpringBoardExit()) return;
+    %orig;
+}
+
+- (void)performSinglePressUpActionsWithSourceType:(unsigned long long)sourceType {
+    if (shouldBlockSpringBoardExit()) return;
     %orig;
 }
 
 - (void)performDoublePressDownActions {
-    if (kEnabled && kAdminLocked && isSafariFrontmost()) {
-        return;
-    }
+    if (shouldBlockSpringBoardExit()) return;
     %orig;
 }
 
 - (void)performLongPressActions {
-    if (kEnabled && kAdminLocked && isSafariFrontmost()) {
-        return;
-    }
+    if (shouldBlockSpringBoardExit()) return;
+    %orig;
+}
+
+- (void)performTriplePressUpActions {
+    if (shouldBlockSpringBoardExit()) return;
     %orig;
 }
 
@@ -286,7 +414,7 @@ static BOOL isSafariFrontmost(void) {
 %hook SBMainSwitcherViewController
 
 - (void)_quitAppRepresentedByDisplayItem:(id)item forReason:(long long)reason {
-    if (kEnabled && kAdminLocked && item) {
+    if (kEnabled && isAdminLocked() && item) {
         SEL bidSel = NSSelectorFromString(@"bundleIdentifier");
         if ([item respondsToSelector:bidSel]) {
             id bid = ((id (*)(id, SEL))objc_msgSend)(item, bidSel);
@@ -303,10 +431,28 @@ static BOOL isSafariFrontmost(void) {
 %hook SBHomeGesturePanGestureRecognizer
 
 - (BOOL)shouldBegin {
-    if (kEnabled && kAdminLocked && isSafariFrontmost()) {
+    if (shouldBlockSpringBoardExit()) {
         return NO;
     }
     return %orig;
+}
+
+%end
+
+%hook SBControlCenterController
+
+- (BOOL)canBePresented {
+    if (shouldBlockSpringBoardExit()) {
+        return NO;
+    }
+    return %orig;
+}
+
+- (void)presentAnimated:(BOOL)animated completion:(id)completion {
+    if (shouldBlockSpringBoardExit()) {
+        return;
+    }
+    %orig;
 }
 
 %end
@@ -319,6 +465,10 @@ static void prefsChangedCallback(CFNotificationCenterRef center,
                                  const void *object,
                                  CFDictionaryRef userInfo) {
     reloadPrefs();
+    NSString *bundleId = [[NSBundle mainBundle] bundleIdentifier] ?: @"";
+    if ([bundleId isEqualToString:@"com.apple.mobilesafari"]) {
+        updateSafariLockShield();
+    }
 }
 
 static void adminLockOnCallback(CFNotificationCenterRef center,
@@ -326,8 +476,11 @@ static void adminLockOnCallback(CFNotificationCenterRef center,
                                 CFStringRef name,
                                 const void *object,
                                 CFDictionaryRef userInfo) {
-    reloadPrefs();
     kAdminLocked = YES;
+    NSString *bundleId = [[NSBundle mainBundle] bundleIdentifier] ?: @"";
+    if ([bundleId isEqualToString:@"com.apple.mobilesafari"]) {
+        updateSafariLockShield();
+    }
 }
 
 static void adminLockOffCallback(CFNotificationCenterRef center,
@@ -335,12 +488,33 @@ static void adminLockOffCallback(CFNotificationCenterRef center,
                                  CFStringRef name,
                                  const void *object,
                                  CFDictionaryRef userInfo) {
-    reloadPrefs();
     kAdminLocked = NO;
+    NSString *bundleId = [[NSBundle mainBundle] bundleIdentifier] ?: @"";
+    if ([bundleId isEqualToString:@"com.apple.mobilesafari"]) {
+        updateSafariLockShield();
+    }
 }
 
 %ctor {
     kBgTaskId = UIBackgroundTaskInvalid;
+
+    int token = -1;
+    NSString *bundleId = [[NSBundle mainBundle] bundleIdentifier] ?: @"";
+    BOOL isSafari = [bundleId isEqualToString:@"com.apple.mobilesafari"];
+    BOOL isSpringBoard = [bundleId isEqualToString:@"com.apple.springboard"];
+
+    if (notify_register_dispatch(kAdminLockNotifyName, &token, dispatch_get_main_queue(), ^(int t) {
+        uint64_t state = 0;
+        if (notify_get_state(t, &state) == NOTIFY_STATUS_OK) {
+            kAdminLocked = (state != 0);
+        }
+        if (isSafari) {
+            updateSafariLockShield();
+        }
+    }) == NOTIFY_STATUS_OK) {
+        kLockNotifyToken = token;
+    }
+
     reloadPrefs();
 
     CFNotificationCenterRef darwin = CFNotificationCenterGetDarwinNotifyCenter();
@@ -360,13 +534,20 @@ static void adminLockOffCallback(CFNotificationCenterRef center,
         NULL, CFNotificationSuspensionBehaviorDeliverImmediately
     );
 
-    NSString *bundleId = [[NSBundle mainBundle] bundleIdentifier] ?: @"";
-    if ([bundleId isEqualToString:@"com.apple.springboard"]) {
+    if (isSpringBoard) {
         %init(SpringBoardLockHooks);
     } else {
         %init(WebHooks);
-        if ([bundleId isEqualToString:@"com.apple.mobilesafari"]) {
+        if (isSafari) {
             %init(SafariLockHooks);
+            updateSafariLockShield();
+            [[NSNotificationCenter defaultCenter] addObserverForName:UIApplicationDidBecomeActiveNotification
+                                                              object:nil
+                                                               queue:[NSOperationQueue mainQueue]
+                                                          usingBlock:^(NSNotification *note) {
+                isAdminLocked();
+                updateSafariLockShield();
+            }];
         }
         [[NSNotificationCenter defaultCenter] addObserverForName:UIApplicationDidEnterBackgroundNotification
                                                           object:nil
