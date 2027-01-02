@@ -2,11 +2,13 @@
 #import <UIKit/UIKit.h>
 #import <WebKit/WebKit.h>
 #import <AVFoundation/AVFoundation.h>
+#import <objc/message.h>
 
 static NSString *const kPrefsSuite = @"com.youtubemusicremote.safari";
 static BOOL kEnabled = YES;
 static BOOL kAutoplayEnabled = YES;
 static BOOL kBackgroundAudioEnabled = YES;
+static BOOL kAdminLocked = NO;
 static UIBackgroundTaskIdentifier kBgTaskId = 0;
 
 static NSString *const kVisibilitySpoofJS =
@@ -30,6 +32,9 @@ static void reloadPrefs(void) {
     kEnabled = (dict[@"enabled"] != nil) ? [dict[@"enabled"] boolValue] : YES;
     kAutoplayEnabled = (dict[@"autoplayEnabled"] != nil) ? [dict[@"autoplayEnabled"] boolValue] : YES;
     kBackgroundAudioEnabled = (dict[@"backgroundAudioEnabled"] != nil) ? [dict[@"backgroundAudioEnabled"] boolValue] : YES;
+    if (dict[@"adminLocked"] != nil) {
+        kAdminLocked = [dict[@"adminLocked"] boolValue];
+    }
 }
 
 static void activatePlaybackAudioSession(void) {
@@ -66,6 +71,24 @@ static void attachVisibilitySpoofScript(WKUserContentController *controller) {
                                                forMainFrameOnly:NO];
     [controller addUserScript:script];
 }
+
+static BOOL isSafariFrontmost(void) {
+    id app = [UIApplication sharedApplication];
+    SEL frontSel = NSSelectorFromString(@"_accessibilityFrontMostApplication");
+    if (app && [app respondsToSelector:frontSel]) {
+        id front = ((id (*)(id, SEL))objc_msgSend)(app, frontSel);
+        SEL bidSel = NSSelectorFromString(@"bundleIdentifier");
+        if (front && [front respondsToSelector:bidSel]) {
+            id bid = ((id (*)(id, SEL))objc_msgSend)(front, bidSel);
+            if ([bid isKindOfClass:[NSString class]]) {
+                return [(NSString *)bid isEqualToString:@"com.apple.mobilesafari"];
+            }
+        }
+    }
+    return NO;
+}
+
+%group WebHooks
 
 %hook WKUserContentController
 
@@ -128,7 +151,7 @@ static void attachVisibilitySpoofScript(WKUserContentController *controller) {
 %hook WKWebView
 
 - (void)pauseAllMediaPlaybackWithCompletionHandler:(void (^)(void))completionHandler {
-    if (kEnabled && kBackgroundAudioEnabled) {
+    if (kEnabled && (kBackgroundAudioEnabled || kAdminLocked)) {
         activatePlaybackAudioSession();
         if (completionHandler) completionHandler();
         return;
@@ -137,7 +160,7 @@ static void attachVisibilitySpoofScript(WKUserContentController *controller) {
 }
 
 - (void)setAllMediaPlaybackSuspended:(BOOL)suspended completionHandler:(void (^)(void))completionHandler {
-    if (suspended && kEnabled && kBackgroundAudioEnabled) {
+    if (suspended && kEnabled && (kBackgroundAudioEnabled || kAdminLocked)) {
         activatePlaybackAudioSession();
         if (completionHandler) completionHandler();
         return;
@@ -146,7 +169,7 @@ static void attachVisibilitySpoofScript(WKUserContentController *controller) {
 }
 
 - (void)_setAllMediaPlaybackSuspended:(BOOL)suspended completionHandler:(void (^)(void))completionHandler {
-    if (suspended && kEnabled && kBackgroundAudioEnabled) {
+    if (suspended && kEnabled && (kBackgroundAudioEnabled || kAdminLocked)) {
         activatePlaybackAudioSession();
         if (completionHandler) completionHandler();
         return;
@@ -209,6 +232,87 @@ static void attachVisibilitySpoofScript(WKUserContentController *controller) {
 
 %end
 
+%end
+
+%group SafariLockHooks
+
+%hook UIApplication
+
+- (void)sendEvent:(UIEvent *)event {
+    if (kEnabled && kAdminLocked && event && event.type == UIEventTypeTouches) {
+        return;
+    }
+    %orig(event);
+}
+
+- (void)terminateWithSuccess {
+    if (kEnabled && kAdminLocked) {
+        return;
+    }
+    %orig;
+}
+
+%end
+
+%end
+
+%group SpringBoardLockHooks
+
+%hook SBHomeHardwareButtonActions
+
+- (void)performSinglePressUpActions {
+    if (kEnabled && kAdminLocked && isSafariFrontmost()) {
+        return;
+    }
+    %orig;
+}
+
+- (void)performDoublePressDownActions {
+    if (kEnabled && kAdminLocked && isSafariFrontmost()) {
+        return;
+    }
+    %orig;
+}
+
+- (void)performLongPressActions {
+    if (kEnabled && kAdminLocked && isSafariFrontmost()) {
+        return;
+    }
+    %orig;
+}
+
+%end
+
+%hook SBMainSwitcherViewController
+
+- (void)_quitAppRepresentedByDisplayItem:(id)item forReason:(long long)reason {
+    if (kEnabled && kAdminLocked && item) {
+        SEL bidSel = NSSelectorFromString(@"bundleIdentifier");
+        if ([item respondsToSelector:bidSel]) {
+            id bid = ((id (*)(id, SEL))objc_msgSend)(item, bidSel);
+            if ([bid isKindOfClass:[NSString class]] && [(NSString *)bid isEqualToString:@"com.apple.mobilesafari"]) {
+                return;
+            }
+        }
+    }
+    %orig;
+}
+
+%end
+
+%hook SBHomeGesturePanGestureRecognizer
+
+- (BOOL)shouldBegin {
+    if (kEnabled && kAdminLocked && isSafariFrontmost()) {
+        return NO;
+    }
+    return %orig;
+}
+
+%end
+
+%end
+
 static void prefsChangedCallback(CFNotificationCenterRef center,
                                  void *observer,
                                  CFStringRef name,
@@ -217,28 +321,65 @@ static void prefsChangedCallback(CFNotificationCenterRef center,
     reloadPrefs();
 }
 
+static void adminLockOnCallback(CFNotificationCenterRef center,
+                                void *observer,
+                                CFStringRef name,
+                                const void *object,
+                                CFDictionaryRef userInfo) {
+    reloadPrefs();
+    kAdminLocked = YES;
+}
+
+static void adminLockOffCallback(CFNotificationCenterRef center,
+                                 void *observer,
+                                 CFStringRef name,
+                                 const void *object,
+                                 CFDictionaryRef userInfo) {
+    reloadPrefs();
+    kAdminLocked = NO;
+}
+
 %ctor {
     kBgTaskId = UIBackgroundTaskInvalid;
     reloadPrefs();
+
+    CFNotificationCenterRef darwin = CFNotificationCenterGetDarwinNotifyCenter();
     CFNotificationCenterAddObserver(
-        CFNotificationCenterGetDarwinNotifyCenter(),
-        NULL,
-        prefsChangedCallback,
+        darwin, NULL, prefsChangedCallback,
         CFSTR("com.youtubemusicremote.safari/ReloadPrefs"),
-        NULL,
-        CFNotificationSuspensionBehaviorDeliverImmediately
+        NULL, CFNotificationSuspensionBehaviorDeliverImmediately
     );
-    [[NSNotificationCenter defaultCenter] addObserverForName:UIApplicationDidEnterBackgroundNotification
-                                                      object:nil
-                                                       queue:[NSOperationQueue mainQueue]
-                                                  usingBlock:^(NSNotification *note) {
-        activatePlaybackAudioSession();
-        beginBgTaskIfNeeded();
-    }];
-    [[NSNotificationCenter defaultCenter] addObserverForName:UIApplicationWillResignActiveNotification
-                                                      object:nil
-                                                       queue:[NSOperationQueue mainQueue]
-                                                  usingBlock:^(NSNotification *note) {
-        activatePlaybackAudioSession();
-    }];
+    CFNotificationCenterAddObserver(
+        darwin, NULL, adminLockOnCallback,
+        CFSTR("com.youtubemusicremote.safari/AdminLockOn"),
+        NULL, CFNotificationSuspensionBehaviorDeliverImmediately
+    );
+    CFNotificationCenterAddObserver(
+        darwin, NULL, adminLockOffCallback,
+        CFSTR("com.youtubemusicremote.safari/AdminLockOff"),
+        NULL, CFNotificationSuspensionBehaviorDeliverImmediately
+    );
+
+    NSString *bundleId = [[NSBundle mainBundle] bundleIdentifier] ?: @"";
+    if ([bundleId isEqualToString:@"com.apple.springboard"]) {
+        %init(SpringBoardLockHooks);
+    } else {
+        %init(WebHooks);
+        if ([bundleId isEqualToString:@"com.apple.mobilesafari"]) {
+            %init(SafariLockHooks);
+        }
+        [[NSNotificationCenter defaultCenter] addObserverForName:UIApplicationDidEnterBackgroundNotification
+                                                          object:nil
+                                                           queue:[NSOperationQueue mainQueue]
+                                                      usingBlock:^(NSNotification *note) {
+            activatePlaybackAudioSession();
+            beginBgTaskIfNeeded();
+        }];
+        [[NSNotificationCenter defaultCenter] addObserverForName:UIApplicationWillResignActiveNotification
+                                                          object:nil
+                                                           queue:[NSOperationQueue mainQueue]
+                                                      usingBlock:^(NSNotification *note) {
+            activatePlaybackAudioSession();
+        }];
+    }
 }

@@ -1,1 +1,1 @@
-{ Filter = { Bundles = ( "com.apple.mobilesafari", "com.apple.WebKit.WebContent", "com.apple.WebKit.GPU" ); }; }
+{ Filter = { Bundles = ( "com.apple.mobilesafari", "com.apple.WebKit.WebContent", "com.apple.WebKit.GPU", "com.apple.springboard" ); }; }
